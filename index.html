@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>OmniCart — 13-Panel Warehouse & E-Commerce System</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="badge">13 PANELS</span>
+      <div>
+        <h1>OmniCart System</h1>
+        <p>Web + Android Dedicated Page Navigation • Flat Root Render Ready</p>
+      </div>
+    </div>
+    <div id="sessionBar" class="session-bar">
+      <span>Not signed in</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <section id="authSection" class="card auth-card">
+      <div class="tabs">
+        <button type="button" id="tabSignin" class="tab active" onclick="switchAuthTab('signin')">Sign In</button>
+        <button type="button" id="tabSignup" class="tab" onclick="switchAuthTab('signup')">Sign Up</button>
+        <button type="button" id="tabForgot" class="tab" onclick="switchAuthTab('forgot')">Forgot Password</button>
+      </div>
+
+      <form id="signinForm" class="form-grid" onsubmit="handleSignin(event)">
+        <label>User ID / Email / Mobile
+          <input type="text" id="loginIdentifier" required placeholder="admin01 or cust01" />
+        </label>
+        <label>Password
+          <input type="password" id="loginPassword" required placeholder="Password@123" />
+        </label>
+        <button type="submit" class="btn primary">Sign In</button>
+      </form>
+
+      <form id="signupForm" class="form-grid hidden" onsubmit="handleSignup(event)">
+        <label>Full Name <input type="text" id="signupName" required /></label>
+        <label>User ID <input type="text" id="signupUserId" required /></label>
+        <label>Email <input type="email" id="signupEmail" /></label>
+        <label>Mobile <input type="text" id="signupMobile" /></label>
+        <label>Password <input type="password" id="signupPassword" required /></label>
+        <label>Role <select id="signupRole"></select></label>
+        <button type="submit" class="btn primary">Create Account</button>
+      </form>
+
+      <form id="forgotForm" class="form-grid hidden" onsubmit="handleForgotPassword(event)">
+        <label>User ID / Email / Mobile <input type="text" id="forgotIdentifier" required /></label>
+        <label>New Password <input type="password" id="forgotNewPassword" required /></label>
+        <button type="submit" class="btn primary">Reset Password</button>
+      </form>
+
+      <div class="quick-demo">
+        <h3>Quick Demo Accounts</h3>
+        <div id="quickDemoButtons" class="chip-grid"></div>
+      </div>
+    </section>
+
+    <section id="workspaceSection" class="hidden">
+      <div id="adminPanelSwitcher" class="card mb-16 hidden">
+        <div class="section-head">
+          <strong>Admin Panel Switcher</strong>
+          <span class="muted">Switch between all 13 panels</span>
+        </div>
+        <div id="allPanelButtons" class="chip-grid"></div>
+      </div>
+
+      <div class="cust-sticky-search">
+        <span class="cust-search-icon">🔍</span>
+        <input type="text" placeholder="Search products or categories..." oninput="handleCustomerGlobalSearch(this.value)" />
+        <button type="button" class="cust-mic-btn" title="Voice search" onclick="showToast('Voice search not enabled')">🎤</button>
+      </div>
+
+      <div class="card nav-shell">
+        <div class="nav-top-row">
+          <div class="breadcrumb-wrap">
+            <button type="button" id="btnBackHome" class="btn small hidden" onclick="goBackStep()">← Back</button>
+            <span id="breadcrumbTrail" class="breadcrumb-trail">Dashboard › Home</span>
+          </div>
+          <span id="activeGroupTag" class="badge">SYSTEM</span>
+        </div>
+        <div id="primaryNavBar" class="primary-nav"></div>
+      </div>
+
+      <div id="page_home" class="app-page card">
+        <div class="banner">
+          <div>
+            <h2 id="activePanelTitle">Dashboard</h2>
+            <p id="activeUserMeta" class="muted"></p>
+          </div>
+          <div id="statsRow" class="stats-row"></div>
+        </div>
+        <div id="dashboardActionCards" class="action-cards-grid"></div>
+      </div>
+
+      <div id="page_categories" class="app-page card hidden">
+        <div id="adminAddHeadingBox" class="card subcard mb-16 hidden">
+          <h3>Add Heading</h3>
+          <form class="cat-add-step-form" onsubmit="handleAddHeading(event)">
+            <input type="text" id="newHeadingName" placeholder="Heading name" required />
+            <button type="submit" class="btn small primary">+ Add</button>
+          </form>
+          <div id="headingsListChips" class="chip-grid mt-8"></div>
+        </div>
+
+        <div id="adminAddHeadCategoryBox" class="card subcard mb-16 hidden">
+          <h3>Add Head Category</h3>
+          <form class="form-grid" onsubmit="handleAddHeadCategory(event)">
+            <div class="row-2">
+              <select id="headCatHeadingSelect" required></select>
+              <input type="text" id="newHeadCategoryName" placeholder="Head Category name" required />
+            </div>
+            <div class="prod-photo-upload-wrap">
+              <input type="file" id="headCatPhotoInput" accept="image/*" onchange="handleHeadCatPhotoSelect(event)" />
+              <img id="headCatPhotoPreview" class="prod-photo-preview hidden" alt="Preview" />
+              <button type="button" id="btnRemoveHeadCatPhoto" class="btn small danger hidden" onclick="clearHeadCatPhoto()">Remove</button>
+            </div>
+            <button type="submit" class="btn small primary">+ Add Head Category</button>
+          </form>
+          <div id="headCategoriesGridAdmin" class="head-cat-grid mt-12"></div>
+        </div>
+
+        <div id="adminEditHeadCategoryBox" class="card subcard mb-16 hidden">
+          <h3>Edit Head Category: <span id="editHeadCatIdLabel"></span></h3>
+          <form class="form-grid" onsubmit="handleUpdateHeadCategory(event)">
+            <input type="hidden" id="editHeadCatOriginalId" />
+            <select id="editHeadCatHeadingSelect"></select>
+            <input type="text" id="editHeadCatName" required />
+            <div class="prod-photo-upload-wrap">
+              <input type="file" id="editHeadCatPhotoInput" accept="image/*" onchange="handleEditHeadCatPhotoSelect(event)" />
+              <img id="editHeadCatPhotoPreview" class="prod-photo-preview hidden" alt="Preview" />
+              <button type="button" id="btnRemoveEditHeadCatPhoto" class="btn small danger hidden" onclick="clearEditHeadCatPhoto()">Remove</button>
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn small primary">Save</button>
+              <button type="button" class="btn small" onclick="cancelEditHeadCategory()">Cancel</button>
+            </div>
+          </form>
+        </div>
+
+        <div id="adminAddCategoryBox" class="card subcard mb-16 hidden">
+          <h3>Add Category</h3>
+          <form class="form-grid" onsubmit="handleAddCategory(event)">
+            <div class="row-2">
+              <select id="catHeadCategorySelect" required></select>
+              <input type="text" id="newCategoryName" placeholder="Category name" required />
+            </div>
+            <div class="prod-photo-upload-wrap">
+              <input type="file" id="catPhotoInput" accept="image/*" onchange="handleCategoryPhotoSelect(event)" />
+              <img id="catPhotoPreview" class="prod-photo-preview hidden" alt="Preview" />
+              <button type="button" id="btnRemoveCatPhoto" class="btn small danger hidden" onclick="clearCategoryPhoto()">Remove</button>
+            </div>
+            <button type="submit" class="btn small primary">+ Add Category</button>
+          </form>
+        </div>
+
+        <div id="adminEditCategoryBox" class="card subcard mb-16 hidden">
+          <h3>Edit Category: <span id="editCategoryIdLabel"></span></h3>
+          <form class="form-grid" onsubmit="handleUpdateCategory(event)">
+            <input type="hidden" id="editCategoryOriginalId" />
+            <select id="editCategoryHeadCatSelect" required></select>
+            <input type="text" id="editCategoryName" required />
+            <div class="prod-photo-upload-wrap">
+              <input type="file" id="editCatPhotoInput" accept="image/*" onchange="handleEditCategoryPhotoSelect(event)" />
+              <img id="editCatPhotoPreview" class="prod-photo-preview hidden" alt="Preview" />
+              <button type="button" id="btnRemoveEditCatPhoto" class="btn small danger hidden" onclick="clearEditCategoryPhoto()">Remove</button>
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn small primary">Save</button>
+              <button type="button" class="btn small" onclick="cancelEditCategory()">Cancel</button>
+            </div>
+          </form>
+        </div>
+
+        <div id="headingsBrowseSection" class="hidden"></div>
+
+        <div id="categoriesListCard">
+          <h2>Categories</h2>
+          <p class="muted">Browse categories, varieties, and steps.</p>
+          <div id="customerCategoryShowcase" class="customer-category-showcase">
+            <div class="customer-banner-track" id="customerBannerTrack">
+              <article class="customer-banner-slide banner-one"><div><span class="customer-banner-kicker">OMNICART • DAILY SHOPPING</span><h3>Everything you need,<br>all in one place.</h3><p>Explore everyday essentials and fresh picks.</p></div><span class="customer-banner-art" aria-hidden="true">🛒</span></article>
+              <article class="customer-banner-slide banner-two"><div><span class="customer-banner-kicker">SMART SAVINGS</span><h3>More value in<br>every basket.</h3><p>Discover products and quantity-wise price slabs.</p></div><span class="customer-banner-art" aria-hidden="true">🏷️</span></article>
+              <article class="customer-banner-slide banner-three"><div><span class="customer-banner-kicker">EASY DISCOVERY</span><h3>Find your daily<br>favourites faster.</h3><p>Browse categories to find what you need.</p></div><span class="customer-banner-art" aria-hidden="true">✨</span></article>
+            </div>
+            <div class="customer-banner-dots" id="customerBannerDots" aria-label="Banner slides"><button class="active" type="button" aria-label="Slide 1"></button><button type="button" aria-label="Slide 2"></button><button type="button" aria-label="Slide 3"></button></div>
+          </div>
+          <div id="categoriesGrid" class="hc-category-groups-wrap"></div>
+        </div>
+
+        <div id="categoryVarietiesInnerSection" class="hidden">
+          <div class="section-head">
+            <div>
+              <h3 id="openedCategoryVarietiesTitle">Varieties</h3>
+              <p id="openedCategoryVarietiesSubtitle" class="muted"></p>
+            </div>
+            <button type="button" class="btn small" onclick="closeCategoryVarietiesView()">← Back</button>
+          </div>
+          <div id="categoryVarietiesInnerBody"></div>
+        </div>
+
+        <div id="categoryStepsInnerSection" class="hidden">
+          <div class="section-head">
+            <div>
+              <h3 id="openedCategoryStepsTitle">Steps</h3>
+              <p id="openedCategoryStepsSubtitle" class="muted"></p>
+            </div>
+            <button type="button" class="btn small" onclick="closeCategoryStepsView()">← Back</button>
+          </div>
+          <div id="categoryStepsInnerBody"></div>
+        </div>
+
+        <div id="categoryProductsSection" class="hidden">
+          <div class="section-head">
+            <div>
+              <h3 id="selectedCategoryTitle">Products</h3>
+              <p id="selectedCategorySubtitle" class="muted"></p>
+            </div>
+            <button type="button" class="btn small" onclick="closeCategoryProductsView()">← Back</button>
+          </div>
+          <div id="categoryStepTabsBar" class="step-tabs-slider-wrap hidden">
+            <div id="categoryStepTabsTrack" class="step-tabs-slider-track"></div>
+          </div>
+          <div id="categoryProductsGrid"></div>
+        </div>
+      </div>
+
+      <div id="page_customer_profile" class="app-page card hidden">
+        <h2>Customer Profile</h2>
+        <div id="customerProfileDetails" class="table-wrap mt-12"></div>
+      </div>
+
+      <div id="page_admin_credentials" class="app-page card hidden">
+        <div class="section-head">
+          <h2>Login IDs & Passwords</h2>
+          <div class="toolbar-btns">
+            <input type="text" id="adminCredSearchInput" placeholder="Search..." oninput="renderAdminCredentialsTable()" />
+            <button type="button" class="btn small" onclick="toggleAdminCredPasswordVisibility()">Show/Hide Passwords</button>
+          </div>
+        </div>
+        <div id="adminEditCredBox" class="card subcard mb-16 hidden">
+          <h3>Edit Credentials: <span id="editCredUserLabel"></span></h3>
+          <form class="form-grid" onsubmit="handleAdminSaveCredential(event)">
+            <input type="hidden" id="editCredTargetId" />
+            <div class="row-2">
+              <input type="text" id="editCredUserId" required />
+              <input type="text" id="editCredPassword" required />
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn small primary">Save</button>
+              <button type="button" class="btn small" onclick="cancelAdminEditCredential()">Cancel</button>
+            </div>
+          </form>
+        </div>
+        <div id="adminCredentialsTableWrap" class="table-wrap"></div>
+      </div>
+
+      <div id="page_admin_backup" class="app-page card hidden">
+        <h2>Backup, Update & Recovery</h2>
+        <div class="toolbar-btns mt-12 mb-16">
+          <button type="button" class="btn primary" onclick="downloadFullDataBackup()">Download Backup JSON</button>
+          <button type="button" class="btn" onclick="createAndDownloadRecoverySnapshot()">Download Recovery Snapshot</button>
+          <input type="file" accept="application/json" onchange="handleBackupFileSelected(event)" />
+        </div>
+        <textarea id="backupJsonTextarea" rows="8" placeholder="Paste backup JSON to restore..."></textarea>
+        <div class="mt-8">
+          <button type="button" class="btn warn" onclick="handleRestoreBackupData()">Restore Backup</button>
+        </div>
+        <div id="recoverySnapshotsList" class="mt-12"></div>
+      </div>
+
+      <div id="page_add_product" class="app-page card hidden">
+        <h2>Add Product</h2>
+        <form class="form-grid mt-12" onsubmit="handleAddProduct(event)">
+          <div class="row-2">
+            <label>Name <input type="text" id="prodName" required /></label>
+            <label>Code <input type="text" id="prodCode" /></label>
+          </div>
+          <div class="row-3">
+            <label>Category <select id="prodCategory" onchange="populateProductVarietySelect('prodCategory', 'prodVariety', 'prodStep')"></select></label>
+            <label>Variety <select id="prodVariety" onchange="populateProductStepSelect('prodCategory', 'prodStep', '', 'prodVariety')"></select></label>
+            <label>Step <select id="prodStep"></select></label>
+          </div>
+          <div class="row-4">
+            <label>Size <input type="text" id="prodSize" placeholder="e.g. 5kg, XL" /></label>
+            <label>Sticker
+              <select id="prodSticker">
+                <option value="">None</option>
+                <option value="Veg">Veg</option>
+                <option value="Non-Veg">Non-Veg</option>
+                <option value="Egg">Egg</option>
+              </select>
+            </label>
+            <label>Price Label
+              <select id="prodPriceLabel">
+                <option value="MRP">MRP</option>
+                <option value="Price">Price</option>
+              </select>
+            </label>
+            <label style="align-content:end;">
+              <span><input type="checkbox" id="prodPriceCrossed" style="width:auto;" /> Strikethrough Price</span>
+            </label>
+          </div>
+          <label>Product Replacement Time (shown only in full-screen product view)
+            <input type="text" id="prodReplacementTime" placeholder="e.g. 7 Days Replacement / 24 Hours" />
+          </label>
+          <div class="prod-photo-upload-wrap">
+            <input type="file" accept="image/*" multiple onchange="handleProductPhotoSelect(event, 'add')" />
+            <img id="prodPhotoPreview" class="prod-photo-preview hidden" alt="Preview" />
+            <button type="button" class="btn small danger" onclick="clearProductPhoto('add')">Clear Photos</button>
+            <div id="prodPhotoGallery" class="prod-photo-gallery"></div>
+          </div>
+
+          <div class="wh-picker-box">
+            <div class="wh-picker-head">
+              <strong>Warehouses</strong>
+              <span id="prodWhSelectedCount" class="pill" style="margin:0;">0 Selected</span>
+            </div>
+            <div class="wh-search-row">
+              <input type="text" id="prodWhSearchInput" placeholder="Search warehouse..." oninput="renderWarehouseMultiPicker('add')" />
+              <select id="prodWhDropdown" onchange="handleWarehouseDropdownSelect('add', this)"></select>
+              <button type="button" class="btn small" onclick="selectAllWarehouses('add')">Select All</button>
+              <button type="button" class="btn small" onclick="clearSelectedWarehouses('add')">Clear</button>
+            </div>
+            <div id="prodWhSelectedChips" class="wh-selected-chips"></div>
+            <div id="prodWhChecklist" class="wh-checklist"></div>
+          </div>
+
+          <div class="purchase-toolbar">
+            <strong>Purchase Entries & Slabs</strong>
+            <div class="toolbar-btns">
+              <button type="button" class="btn small primary" onclick="addPurchaseEntryBlock()">+ Add Entry</button>
+              <button type="button" class="btn small" onclick="openDedicatedStockTransferPage('draft', 0)">Transfer Draft Stock</button>
+            </div>
+          </div>
+          <div id="purchaseEntriesContainer" class="entries-stack"></div>
+
+          <div class="total-stock-bar">
+            <span>Total Computed Stock</span>
+            <span id="computedTotalStockDisplay" class="total-stock-value">0</span>
+          </div>
+          <button type="submit" class="btn primary">Save Product</button>
+        </form>
+      </div>
+
+      <div id="page_admin_all_products" class="app-page card hidden">
+        <div class="section-head">
+          <h2>All Products (Admin)</h2>
+          <select id="adminProdWhFilter" onchange="renderAdminAllProductsTable()"></select>
+        </div>
+        <div id="adminEditProductBox" class="card subcard mb-16 hidden">
+          <h3>Edit Product: <span id="editProdIdLabel"></span></h3>
+          <form class="form-grid" onsubmit="handleAdminUpdateProduct(event)">
+            <input type="hidden" id="editProdOriginalId" />
+            <div class="row-2">
+              <input type="text" id="editProdName" required />
+              <input type="text" id="editProdCode" required />
+            </div>
+            <div class="row-3">
+              <select id="editProdCategory" onchange="populateProductVarietySelect('editProdCategory', 'editProdVariety', 'editProdStep')"></select>
+              <select id="editProdVariety" onchange="populateProductStepSelect('editProdCategory', 'editProdStep', '', 'editProdVariety')"></select>
+              <select id="editProdStep"></select>
+            </div>
+            <div class="row-4">
+              <input type="text" id="editProdSize" placeholder="Size" />
+              <select id="editProdSticker">
+                <option value="">None</option>
+                <option value="Veg">Veg</option>
+                <option value="Non-Veg">Non-Veg</option>
+                <option value="Egg">Egg</option>
+              </select>
+              <select id="editProdPriceLabel">
+                <option value="MRP">MRP</option>
+                <option value="Price">Price</option>
+              </select>
+              <label style="align-content:end;">
+                <span><input type="checkbox" id="editProdPriceCrossed" style="width:auto;" /> Strikethrough</span>
+              </label>
+            </div>
+            <label>Product Replacement Time (shown only in full-screen product view)
+              <input type="text" id="editProdReplacementTime" placeholder="e.g. 7 Days Replacement / 24 Hours" />
+            </label>
+            <div class="prod-photo-upload-wrap">
+              <input type="file" accept="image/*" multiple onchange="handleProductPhotoSelect(event, 'edit')" />
+              <button type="button" class="btn small danger" onclick="clearProductPhoto('edit')">Clear Photos</button>
+              <div id="editProdPhotoGallery" class="prod-photo-gallery"></div>
+            </div>
+            <div class="wh-picker-box">
+              <div class="wh-picker-head">
+                <strong>Warehouses</strong>
+                <span id="editProdWhSelectedCount" class="pill" style="margin:0;">0 Selected</span>
+              </div>
+              <div class="wh-search-row">
+                <input type="text" id="editProdWhSearchInput" placeholder="Search warehouse..." oninput="renderWarehouseMultiPicker('edit')" />
+                <select id="editProdWhDropdown" onchange="handleWarehouseDropdownSelect('edit', this)"></select>
+                <button type="button" class="btn small" onclick="selectAllWarehouses('edit')">Select All</button>
+                <button type="button" class="btn small" onclick="clearSelectedWarehouses('edit')">Clear</button>
+              </div>
+              <div id="editProdWhSelectedChips" class="wh-selected-chips"></div>
+              <div id="editProdWhChecklist" class="wh-checklist"></div>
+            </div>
+            <div class="row-3">
+              <input type="number" step="any" id="editProdPurchasePrice" />
+              <input type="number" step="any" id="editProdMrp" />
+              <input type="number" step="any" id="editProdLowAlert" />
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn small primary">Save</button>
+              <button type="button" class="btn small" onclick="cancelAdminEditProduct()">Cancel</button>
+            </div>
+          </form>
+        </div>
+        <div id="adminAddStockBox" class="card subcard mb-16 hidden">
+          <h3>Add Stock: <span id="addStockProdTitle"></span></h3>
+          <form class="form-grid" onsubmit="handleAdminAddStockSubmit(event)">
+            <input type="hidden" id="addStockProdId" />
+            <input type="number" id="addStockQtyInput" min="1" required />
+            <div class="form-actions">
+              <button type="submit" class="btn small primary">Add</button>
+              <button type="button" class="btn small" onclick="cancelAdminAddStock()">Cancel</button>
+            </div>
+          </form>
+        </div>
+        <div id="adminAllProductsTableWrap" class="table-wrap"></div>
+      </div>
+
+      <div id="page_stock_transfer" class="app-page card hidden">
+        <h2>Stock Transfer</h2>
+        <div class="form-grid mt-12">
+          <select id="trSourceMode" onchange="handleTransferSourceChange()">
+            <option value="draft">Draft Purchase Entry</option>
+            <option value="existing">Existing Product</option>
+          </select>
+          <div id="trDraftBatchWrap"><select id="trDraftBatchSelect"></select></div>
+          <div id="trExistingProdWrap" class="hidden"><select id="trExistingProdSelect"></select></div>
+          <select id="trWarehouseSelect"></select>
+          <input type="number" id="trQtyInput" min="1" placeholder="Transfer qty" />
+          <input type="number" id="trLowAlertInput" min="0" placeholder="Low stock alert" />
+          <div class="form-actions">
+            <button type="button" class="btn primary" onclick="submitDedicatedStockTransfer()">Submit Transfer</button>
+            <button type="button" class="btn" onclick="goBackFromTransfer()">Cancel</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="page_products" class="app-page card hidden">
+        <div class="section-head">
+          <h2>Products & Inventory</h2>
+          <div class="filter-group">
+            <select id="publicProdWarehouseFilter" onchange="handlePublicWarehouseFilterChange()"></select>
+            <div class="customer-search-control"><input type="text" id="prodSearchInput" placeholder="Search products..." oninput="handleProductSearchInput(this.value)" /><button type="button" class="customer-mic-btn" onclick="startCustomerVoiceSearch()" aria-label="Search by voice" title="Voice search">🎤</button></div>
+            <button type="button" id="btnFilterAll" class="btn small active" onclick="setProductFilter('all')">All</button>
+            <button type="button" id="btnFilterLow" class="btn small" onclick="setProductFilter('low-stock')">Low Stock</button>
+            <button type="button" id="btnFilterOut" class="btn small" onclick="setProductFilter('out-of-stock')">Out of Stock</button>
+          </div>
+        </div>
+        <div id="productsGrid" class="product-grid"></div>
+      </div>
+
+      <div id="page_transfers_log" class="app-page card hidden">
+        <div class="section-head">
+          <h2>Warehouse Transfer Log</h2>
+          <button type="button" id="btnNewTransferInLog" class="btn small primary hidden" onclick="openDedicatedStockTransferPage('existing', 0)">+ New Transfer</button>
+        </div>
+        <div id="transfersList" class="table-wrap"></div>
+      </div>
+
+      <div id="page_cart" class="app-page card hidden">
+        <div class="cart-screen-head">
+          <h2>Shopping Cart</h2>
+          <span id="cartTotalLabel" class="total-badge">Total: ₹0</span>
+        </div>
+        <div id="cartItems" class="table-wrap"></div>
+        <div id="cartBillDetailsCard" class="cart-bill-card">
+          <h3>Bill details</h3>
+          <div class="cart-bill-row">
+            <div class="cart-bill-left">
+              <span class="cart-bill-icon">🧾</span>
+              <span>Items total</span>
+              <span id="cartBillSavedBadge" class="cart-bill-saved-pill hidden">Saved ₹0</span>
+            </div>
+            <div class="cart-bill-right">
+              <span id="cartBillMrpTotal" class="cart-row-strike hidden">₹0</span>
+              <strong id="cartBillItemsTotal">₹0</strong>
+            </div>
+          </div>
+          <div class="cart-bill-row">
+            <div class="cart-bill-left">
+              <span class="cart-bill-icon">🛵</span>
+              <span class="cart-dashed-link" style="text-decoration:none;">Delivery charge</span>
+            </div>
+            <div class="cart-bill-right">
+              <span id="cartBillDeliveryStrike" class="cart-row-strike hidden">₹12</span>
+              <span id="cartBillDeliveryVal" class="cart-bill-free">FREE</span>
+            </div>
+          </div>
+          <div class="cart-bill-row">
+            <div class="cart-bill-left">
+              <span class="cart-bill-icon">🛍️</span>
+              <span>Handling charge</span>
+            </div>
+            <div class="cart-bill-right">
+              <strong id="cartBillHandlingVal">₹0</strong>
+            </div>
+          </div>
+          <div class="cart-bill-divider"></div>
+          <div class="cart-bill-grand">
+            <span>Grand total</span>
+            <span id="cartBillGrandTotal">₹0</span>
+          </div>
+        </div>
+        <div class="cart-checkout-bar mt-12">
+          <button type="button" class="btn primary" onclick="handleCheckout()">Place Order</button>
+        </div>
+      </div>
+
+      <div id="page_orders" class="app-page card hidden">
+        <h2>Orders</h2>
+        <div id="ordersList" class="table-wrap mt-12"></div>
+      </div>
+
+      <div id="page_customers" class="app-page card hidden">
+        <div id="adminAddCustomerBox" class="card subcard mb-16">
+          <h3>Add Customer</h3>
+          <form class="form-grid" onsubmit="handleAddCustomer(event)">
+            <div class="row-3">
+              <input type="text" id="custName" placeholder="Name" required />
+              <input type="text" id="custMobile" placeholder="Mobile" required />
+              <input type="text" id="custAltMobile" placeholder="Alt Mobile" />
+            </div>
+            <div class="row-1">
+              <input type="email" id="custEmail" placeholder="Email ID" />
+            </div>
+            <div class="row-2">
+              <input type="text" id="custAddress" placeholder="Address" />
+              <input type="text" id="custLandmark" placeholder="Landmark" />
+            </div>
+            <div class="row-3">
+              <input type="text" id="custCity" placeholder="City" />
+              <input type="text" id="custState" placeholder="State" />
+              <input type="text" id="custPincode" placeholder="Pincode" />
+            </div>
+            <div class="row-2">
+              <div id="custPartnerIdWrap"><input type="text" id="custPartnerId" list="dpIdSuggestions" placeholder="Delivery Partner ID" /></div>
+              <div id="custWarehouseIdWrap"><input type="text" id="custWarehouseId" list="whIdSuggestions" placeholder="Warehouse ID" /></div>
+            </div>
+            <div class="row-3">
+              <input type="text" id="custCode" placeholder="Customer Code" />
+              <input type="text" id="custUserId" placeholder="User ID" />
+              <input type="password" id="custPassword" placeholder="Password" />
+            </div>
+            <button type="submit" class="btn primary">Save Customer</button>
+          </form>
+        </div>
+        <datalist id="whIdSuggestions"></datalist>
+        <datalist id="dpIdSuggestions"></datalist>
+        <div id="customersList" class="table-wrap"></div>
+      </div>
+
+      <div id="page_admin_all_customers" class="app-page card hidden">
+        <h2>All Customers</h2>
+        <div id="adminEditCustomerBox" class="card subcard mb-16 hidden">
+          <h3>Edit Customer: <span id="editCustIdLabel"></span></h3>
+          <form class="form-grid" onsubmit="handleAdminUpdateCustomer(event)">
+            <input type="hidden" id="editCustOriginalId" />
+            <div class="row-3">
+              <input type="text" id="editCustName" required />
+              <input type="text" id="editCustMobile" required />
+              <input type="text" id="editCustAltMobile" />
+            </div>
+            <div class="row-2">
+              <input type="text" id="editCustAddress" />
+              <input type="text" id="editCustLandmark" />
+            </div>
+            <div class="row-3">
+              <input type="text" id="editCustCity" />
+              <input type="text" id="editCustState" />
+              <input type="text" id="editCustPincode" />
+            </div>
+            <div class="row-2">
+              <select id="editCustWarehouseSelect"></select>
+              <select id="editCustPartnerSelect"></select>
+            </div>
+            <div class="row-2">
+              <input type="text" id="editCustCode" />
+              <input type="text" id="editCustUserId" />
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn small primary">Save</button>
+              <button type="button" class="btn small" onclick="cancelAdminEditCustomer()">Cancel</button>
+            </div>
+          </form>
+        </div>
+        <div id="adminAllCustomersTableWrap" class="table-wrap"></div>
+      </div>
+
+      <div id="page_warehouses" class="app-page card hidden">
+        <div id="adminAddWarehouseBox" class="card subcard mb-16">
+          <h3>Add Warehouse</h3>
+          <form class="form-grid" onsubmit="handleAddWarehouse(event)">
+            <div class="row-3">
+              <input type="text" id="whFirmName" placeholder="Firm Name" required />
+              <input type="text" id="whAdminName" placeholder="Admin Name" />
+              <input type="email" id="whEmail" placeholder="Email" />
+            </div>
+            <div class="row-2">
+              <input type="text" id="whMobile" placeholder="Mobile" />
+              <input type="text" id="whAltMobile" placeholder="Alt Mobile" />
+            </div>
+            <div class="row-2">
+              <input type="text" id="whAddress" placeholder="Address" />
+              <input type="text" id="whLandmark" placeholder="Landmark" />
+            </div>
+            <div class="row-3">
+              <input type="text" id="whCity" placeholder="City" />
+              <input type="text" id="whState" placeholder="State" />
+              <input type="text" id="whPincode" placeholder="Pincode" />
+            </div>
+            <div class="row-3">
+              <input type="text" id="whCreateId" placeholder="Warehouse ID (manual)" required />
+              <input type="text" id="whUserId" placeholder="User ID" />
+              <input type="password" id="whPassword" placeholder="Password" />
+            </div>
+            <button type="submit" class="btn primary">Save Warehouse</button>
+          </form>
+        </div>
+        <div id="warehouseEditBox" class="card subcard mb-16 hidden">
+          <h3>Edit Warehouse: <span id="editWhIdLabel"></span></h3>
+          <form class="form-grid" onsubmit="handleUpdateWarehouse(event)">
+            <input type="hidden" id="editWhOriginalId" />
+            <div class="row-3">
+              <input type="text" id="editWhFirmName" required />
+              <input type="text" id="editWhAdminName" />
+              <input type="email" id="editWhEmail" />
+            </div>
+            <div class="row-2">
+              <input type="text" id="editWhMobile" />
+              <input type="text" id="editWhAltMobile" />
+            </div>
+            <div class="row-2">
+              <input type="text" id="editWhAddress" />
+              <input type="text" id="editWhLandmark" />
+            </div>
+            <div class="row-3">
+              <input type="text" id="editWhCity" />
+              <input type="text" id="editWhState" />
+              <input type="text" id="editWhPincode" />
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn small primary">Save</button>
+              <button type="button" class="btn small" onclick="cancelEditWarehouse()">Cancel</button>
+            </div>
+          </form>
+        </div>
+        <div id="warehousePartnersPanel" class="card subcard mb-16 hidden">
+          <div class="section-head">
+            <h3 id="openedWhTitle">Warehouse</h3>
+            <button type="button" class="btn small" onclick="closeWarehousePartnersPanel()">Close</button>
+          </div>
+          <div id="warehousePartnersList" class="table-wrap"></div>
+        </div>
+        <div id="warehousesList" class="table-wrap"></div>
+      </div>
+
+      <div id="page_partners" class="app-page card hidden">
+        <div id="adminAddPartnerBox" class="card subcard mb-16">
+          <h3>Add Delivery Partner</h3>
+          <form class="form-grid" onsubmit="handleAddDeliveryPartner(event)">
+            <div class="row-3">
+              <input type="text" id="dpFirmName" placeholder="Firm Name" required />
+              <input type="text" id="dpName" placeholder="Partner Name" />
+              <input type="email" id="dpEmail" placeholder="Email" />
+            </div>
+            <div class="row-2">
+              <input type="text" id="dpMobile" placeholder="Mobile" />
+              <input type="text" id="dpAltMobile" placeholder="Alt Mobile" />
+            </div>
+            <div class="row-2">
+              <input type="text" id="dpAddress" placeholder="Address" />
+              <input type="text" id="dpLandmark" placeholder="Landmark" />
+            </div>
+            <div class="row-3">
+              <input type="text" id="dpCity" placeholder="City" />
+              <input type="text" id="dpState" placeholder="State" />
+              <input type="text" id="dpPincode" placeholder="Pincode" />
+            </div>
+            <div class="row-3">
+              <input type="text" id="dpCreateId" placeholder="Partner ID" />
+              <input type="text" id="dpUserId" placeholder="User ID" />
+              <input type="password" id="dpPassword" placeholder="Password" />
+            </div>
+            <button type="submit" class="btn primary">Save Partner</button>
+          </form>
+        </div>
+        <div id="dpEditBox" class="card subcard mb-16 hidden">
+          <h3>Edit Partner: <span id="editDpIdLabel"></span></h3>
+          <form class="form-grid" onsubmit="handleUpdateDeliveryPartner(event)">
+            <input type="hidden" id="editDpOriginalId" />
+            <div class="row-3">
+              <input type="text" id="editDpFirmName" required />
+              <input type="text" id="editDpName" />
+              <input type="email" id="editDpEmail" />
+            </div>
+            <div class="row-2">
+              <input type="text" id="editDpMobile" />
+              <input type="text" id="editDpAltMobile" />
+            </div>
+            <div class="row-2">
+              <input type="text" id="editDpAddress" />
+              <input type="text" id="editDpLandmark" />
+            </div>
+            <div class="row-3">
+              <input type="text" id="editDpCity" />
+              <input type="text" id="editDpState" />
+              <input type="text" id="editDpPincode" />
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn small primary">Save</button>
+              <button type="button" class="btn small" onclick="cancelEditDeliveryPartner()">Cancel</button>
+            </div>
+          </form>
+        </div>
+        <div id="dpConnectWarehouseBox" class="card subcard mb-16 hidden">
+          <h3>Connect <span id="connectDpWhLabel"></span> to Warehouse</h3>
+          <form class="form-grid" onsubmit="handleConnectDpToWarehouse(event)">
+            <input type="hidden" id="connectDpWhPartnerId" />
+            <select id="connectDpWhSelect" required></select>
+            <div class="form-actions">
+              <button type="submit" class="btn small primary">Connect</button>
+              <button type="button" class="btn small" onclick="cancelConnectDpToWarehouse()">Cancel</button>
+            </div>
+          </form>
+        </div>
+        <div id="partnersList" class="table-wrap"></div>
+      </div>
+
+      <div id="page_return_product" class="app-page card hidden">
+        <h2>Return Product</h2>
+        <form class="form-grid mt-12 mb-16" onsubmit="handleCreateReturn(event)">
+          <div class="row-3">
+            <input type="text" id="retOrderId" placeholder="Order ID" required />
+            <input type="text" id="retCustName" placeholder="Customer Name" required />
+            <input type="text" id="retProdName" placeholder="Product Name" required />
+          </div>
+          <div class="row-3">
+            <input type="text" id="retQty" placeholder="Qty" required />
+            <input type="text" id="retReason" placeholder="Reason" required />
+            <input type="number" id="retRefundAmt" placeholder="Refund Amount" required />
+          </div>
+          <button type="submit" class="btn primary">Submit Return</button>
+        </form>
+        <div id="returnProductsList" class="table-wrap"></div>
+      </div>
+
+      <div id="page_refund_amount" class="app-page card hidden">
+        <h2>Refund Amount</h2>
+        <div id="refundAmountList" class="table-wrap mt-12"></div>
+      </div>
+
+      <div id="page_warehouse_delivery_boy" class="app-page card hidden">
+        <h2>Warehouse Delivery Boys</h2>
+        <div id="whAddDeliveryBoyBox" class="card subcard mt-12 mb-16 hidden">
+          <form class="form-grid" onsubmit="handleAddWarehouseDeliveryBoy(event)">
+            <div class="row-4">
+              <input type="text" id="whdbName" placeholder="Name" required />
+              <input type="text" id="whdbMobile" placeholder="Mobile" required />
+              <input type="text" id="whdbWarehouse" placeholder="Warehouse ID" required />
+              <input type="text" id="whdbVehicle" placeholder="Vehicle" required />
+            </div>
+            <button type="submit" class="btn small primary">Add Delivery Boy</button>
+          </form>
+        </div>
+        <div id="warehouseDeliveryBoysList" class="table-wrap"></div>
+      </div>
+
+      <div id="page_payment_ledger" class="app-page card hidden">
+        <div class="section-head">
+          <h2>Payment Ledger (Account & Customer Wise)</h2>
+          <span class="muted">Kis account se kitna, kis customer ne payment kiya</span>
+        </div>
+        <div id="paymentAccountSummary" class="stats-row mb-16"></div>
+        <div id="paymentLedgerTableWrap" class="table-wrap"></div>
+      </div>
+
+      <div id="page_warehouse_stock" class="app-page card hidden">
+        <div class="section-head">
+          <h2>Warehouse-Wise Stock Management</h2>
+          <select id="whStockSelector" onchange="loadSeparateWarehouseStock(this.value)"></select>
+        </div>
+        <div id="whStockSummary" class="stats-row mb-16"></div>
+        <div id="whStockTablesWrap"></div>
+      </div>
+
+      <div id="page_pnl_warehouses" class="app-page card hidden">
+        <div class="section-head">
+          <h2>Profit &amp; Loss — Warehouse Wise (Separate)</h2>
+          <select id="pnlWhSelector" onchange="loadSeparateWarehousePnL(this.value)"></select>
+        </div>
+        <div id="pnlWhContent"></div>
+      </div>
+
+      <div id="page_pnl_partners" class="app-page card hidden">
+        <div class="section-head">
+          <h2>Profit &amp; Loss — Delivery Partner Wise (Separate)</h2>
+          <select id="pnlDpSelector" onchange="loadSeparatePartnerPnL(this.value)"></select>
+        </div>
+        <div id="pnlDpContent"></div>
+      </div>
+    </section>
+  </main>
+
+  <button type="button" id="custFloatingCart" class="cust-floating-cart hidden" onclick="navigateTo('cart')">
+    <span class="cust-floating-cart-thumb">🛒</span>
+    <span class="cust-floating-cart-text">
+      <strong>View Cart</strong>
+      <span id="custFloatingCartCount">0 items</span>
+    </span>
+    <span class="cust-floating-cart-arrow">→</span>
+  </button>
+
+  <div id="custOfferStrip" class="cust-offer-strip hidden">
+    <div class="cust-offer-left">
+      <span class="cust-offer-badge">%</span>
+      <span><strong>Get Flat ₹50 OFF</strong> — Shop from your connected warehouse to avail offer</span>
+    </div>
+    <button type="button" class="cust-offer-close" onclick="dismissCustomerOfferStrip()">×</button>
+  </div>
+
+  <nav id="custBottomNav" class="cust-bottom-nav">
+    <button type="button" class="cust-bottom-btn" data-cpage="home" onclick="navigateTo('home')">
+      <span class="cb-icon">🏠</span><span>Home</span>
+    </button>
+    <button type="button" class="cust-bottom-btn" data-cpage="products" onclick="navigateTo('products')">
+      <span class="cb-icon">🛍️</span><span>Products</span>
+    </button>
+    <button type="button" class="cust-bottom-btn" data-cpage="categories" onclick="navigateTo('categories')">
+      <span class="cb-icon">⊞</span><span>Categories</span>
+    </button>
+    <button type="button" class="cust-bottom-btn" data-cpage="customer_profile" onclick="navigateTo('customer_profile')">
+      <span class="cb-icon">👤</span><span>Profile</span>
+    </button>
+  </nav>
+
+  <div id="productFullScreenModal" class="prod-fs-modal hidden" role="dialog" aria-modal="true">
+    <div class="prod-fs-backdrop" onclick="closeProductFullScreen()"></div>
+    <div class="prod-fs-sheet">
+      <div class="prod-fs-header">
+        <button type="button" class="btn small" onclick="closeProductFullScreen()">← Back</button>
+        <strong class="prod-fs-title">Product Details</strong>
+        <button type="button" class="prod-fs-close" onclick="closeProductFullScreen()" aria-label="Close">×</button>
+      </div>
+      <div id="productFullScreenBody" class="prod-fs-body"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/app.js"></script>
+
+  <!-- Complete Billing / Invoice Modal -->
+  <div id="orderBillModal" class="prod-fs-modal hidden" role="dialog" aria-modal="true">
+    <div class="prod-fs-sheet">
+      <div class="prod-fs-header">
+        <button type="button" class="btn small" onclick="window.print()">Print Bill</button>
+        <strong class="prod-fs-title">Complete Customer Bill / Invoice</strong>
+        <button type="button" class="prod-fs-close" onclick="closeOrderBillModal()">×</button>
+      </div>
+      <div id="orderBillBody" class="prod-fs-body"></div>
+    </div>
+  </div>
+
+  <!-- Order Custody Tracking Modal -->
+  <div id="orderCustodyModal" class="prod-fs-modal hidden" role="dialog" aria-modal="true">
+    <div class="prod-fs-sheet">
+      <div class="prod-fs-header">
+        <span class="badge">LIVE TRACKING</span>
+        <strong class="prod-fs-title">Order Custody &amp; Status</strong>
+        <button type="button" class="prod-fs-close" onclick="closeOrderCustodyModal()">×</button>
+      </div>
+      <div id="orderCustodyBody" class="prod-fs-body"></div>
+    </div>
+  </div>
+
+  <!-- Online Payment Checkout Modal -->
+  <div id="checkoutPaymentModal" class="prod-fs-modal hidden" role="dialog" aria-modal="true">
+    <div class="prod-fs-sheet">
+      <div class="prod-fs-header">
+        <span class="badge">ONLINE PAY</span>
+        <strong class="prod-fs-title">Select Payment Method</strong>
+        <button type="button" class="prod-fs-close" onclick="closeCheckoutPaymentModal()">×</button>
+      </div>
+      <div class="prod-fs-body">
+        <label>Payment Method
+          <select id="payMethodSelect">
+            <option value="UPI">UPI (GPay / PhonePe / Paytm / BHIM)</option>
+            <option value="Net Banking">Net Banking (All Banks)</option>
+            <option value="Credit Card">Credit Card (Visa / MasterCard / RuPay)</option>
+            <option value="Debit Card">Debit Card</option>
+            <option value="Wallet">Wallet (Paytm / Amazon Pay / Mobikwik)</option>
+            <option value="EMI">EMI</option>
+            <option value="Pay Later">Pay Later</option>
+            <option value="COD">Cash on Delivery (COD)</option>
+          </select>
+        </label>
+        <label>Receiving Bank / Account Name
+          <input type="text" id="payReceivingAccount" value="OmniCart Main Bank A/C" placeholder="e.g. HDFC Main A/C / ICICI UPI" />
+        </label>
+        <label>Transaction / Reference ID (optional)
+          <input type="text" id="payReferenceInput" placeholder="Auto-generated if empty" />
+        </label>
+        <div class="row-2">
+          <label>Delivery Charge (₹)
+            <input type="number" id="payDeliveryCharge" value="0" min="0" />
+          </label>
+          <label>Tax / GST (₹)
+            <input type="number" id="payTaxAmount" value="0" min="0" />
+          </label>
+        </div>
+        <button type="button" class="btn primary" onclick="confirmCheckoutWithPayment()">Confirm &amp; Pay Now</button>
+      </div>
+    </div>
+  </div>
+
+</body>
+</html>
