@@ -1,0 +1,1408 @@
+const express = require('express');
+const cors = require('cors');
+const path = require('path');
+const fs = require('fs');
+require('dotenv').config();
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+const DATA_DIR = path.join(__dirname, 'data');
+const DATA_FILE = path.join(DATA_DIR, 'store.json');
+
+app.use(cors());
+app.use(express.json({ limit: '10mb' }));
+
+app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
+app.get('/styles.css', (req, res) => res.sendFile(path.join(__dirname, 'styles.css')));
+app.get('/app.js', (req, res) => res.sendFile(path.join(__dirname, 'app.js')));
+
+const PANELS = [
+  { id: 'admin', label: 'Admin Dashboard Panel', group: 'Admin', canViewAllPanels: true },
+  { id: 'admin_manager', label: 'Admin Manager Dashboard Panel', group: 'Admin', canViewAllPanels: false },
+  { id: 'admin_staff', label: 'Admin Staff Dashboard Panel', group: 'Admin', canViewAllPanels: false },
+  { id: 'delivery_boys_admin', label: 'Delivery Boys Admin Dashboard Panel', group: 'Admin', canViewAllPanels: false },
+  { id: 'warehouse_admin', label: 'Warehouse Admin Dashboard Panel', group: 'Warehouse', canViewAllPanels: false },
+  { id: 'warehouse_manager', label: 'Warehouse Manager Dashboard Panel', group: 'Warehouse', canViewAllPanels: false },
+  { id: 'warehouse_staff', label: 'Warehouse Staff Dashboard Panel', group: 'Warehouse', canViewAllPanels: false },
+  { id: 'delivery_boys_warehouse', label: 'Delivery Boys Warehouse Dashboard Panel', group: 'Warehouse', canViewAllPanels: false },
+  { id: 'delivery_partner', label: 'Delivery Partner Dashboard Panel', group: 'Delivery Partner', canViewAllPanels: false },
+  { id: 'delivery_partner_manager', label: 'Delivery Partner Manager Dashboard Panel', group: 'Delivery Partner', canViewAllPanels: false },
+  { id: 'delivery_partner_staff', label: 'Delivery Partner Staff Dashboard Panel', group: 'Delivery Partner', canViewAllPanels: false },
+  { id: 'delivery_partner_boys', label: 'Delivery Partner Delivery Boys Panel', group: 'Delivery Partner', canViewAllPanels: false },
+  { id: 'customer', label: 'Customer Panel', group: 'Customer', canViewAllPanels: false }
+];
+
+const ALL_PANEL_ROLES = PANELS.map((p) => p.id);
+
+let users = [
+  { id: 'USR-ADMIN-01', name: 'Super Admin', userId: 'admin01', email: 'admin@omnicart.local', mobile: '9000000001', password: 'Password@123', role: 'admin', warehouseId: 'ALL', partnerId: 'ALL' },
+  { id: 'USR-CUST-01', customerCode: 'CUST-1001', name: 'Demo Customer', userId: 'cust01', email: 'customer@omnicart.local', mobile: '9000000013', address: '14 Park Street', city: 'Kolkata', state: 'West Bengal', pincode: '700016', warehouseId: 'WH-KOL-01', partnerId: 'DP-FAST-01', password: 'Password@123', role: 'customer' }
+];
+
+let warehouses = [
+  { id: 'WH-KOL-01', firmName: 'Bengal Logistics & Storage Pvt Ltd', name: 'Kolkata Central Hub', adminName: 'Warehouse Admin', email: 'whadmin@omnicart.local', mobile: '9000000005', address: 'Dankuni', city: 'Kolkata', state: 'West Bengal', pincode: '712311', userId: 'whadmin01', active: true }
+];
+let deliveryPartners = [
+  { id: 'DP-FAST-01', firmName: 'SwiftFleet Express Logistics', name: 'Rohan Das', email: 'dp@omnicart.local', mobile: '9800000001', address: 'Salt Lake', city: 'Kolkata', state: 'West Bengal', pincode: '700091', warehouseId: 'WH-KOL-01', userId: 'dp01', active: true }
+];
+let warehouseDeliveryBoys = [{ id: 'WHDB-01', name: 'Sumit Mondal', mobile: '9830001101', warehouseId: 'WH-KOL-01', warehouseName: 'Kolkata Central Hub', vehicle: 'Bike', status: 'AVAILABLE' }];
+
+let nextStepNumber = 100006;
+let globalStepsPool = [
+  { id: 'STP-100001', number: '100001', name: 'Best Sellers' },
+  { id: 'STP-100002', number: '100002', name: 'Combo Packs' },
+  { id: 'STP-100003', number: '100003', name: 'Daily Needs' }
+];
+let headings = [{ id: 'HDG-1001', name: 'General Store', createdAt: new Date().toISOString() }];
+let headCategories = [{ id: 'HCAT-1001', headingId: 'HDG-1001', headingName: 'General Store', name: 'Everyday Essentials', image: '', createdAt: new Date().toISOString() }];
+let categories = [
+  { id: 'CAT-1001', name: 'Stationery', headCategoryId: 'HCAT-1001', headCategoryName: 'Everyday Essentials', varieties: [], steps: [{ id: 'STP-100001', number: '100001', name: 'Best Sellers' }, { id: 'STP-100002', number: '100002', name: 'Combo Packs' }], createdAt: new Date().toISOString() },
+  { id: 'CAT-1002', name: 'Grocery', headCategoryId: 'HCAT-1001', headCategoryName: 'Everyday Essentials', varieties: [], steps: [{ id: 'STP-100003', number: '100003', name: 'Daily Needs' }], createdAt: new Date().toISOString() }
+];
+let returnRequests = [{ id: 'RET-3001', orderId: 'ORD-5001', customerName: 'Demo Customer', productName: 'Premium Ball Pen Box', qty: '1 pcs', reason: 'Damaged outer box', refundAmount: 10, pickupPartner: 'SwiftFleet Express Logistics', status: 'PICKUP_SCHEDULED', refundStatus: 'PENDING' }];
+let products = [
+  {
+    id: 'PRD-1001', name: 'Premium Ball Pen Box', code: 'PEN-001', category: 'Stationery', varietyId: '', variety: '', step: 'Best Sellers', stepNumber: '100001',
+    warehouseId: 'WH-KOL-01', warehouseName: 'Bengal Logistics & Storage Pvt Ltd',
+    warehouseIds: ['WH-KOL-01'], warehouseNames: ['Bengal Logistics & Storage Pvt Ltd'],
+    warehouses: [{ id: 'WH-KOL-01', name: 'Bengal Logistics & Storage Pvt Ltd' }],
+    mrp: 15, unitMode: 'piece',
+    purchaseEntries: [{ id: 'PE-101', purchasePrice: 6.5, mrp: 15, unitMode: 'piece', slabs: [{ min: 1, max: 3, rate: 10 }], stock: 50, stockUnit: 'piece', lowStockAlertQty: 10, lowStockAlertUnit: 'piece', transfers: [] }],
+    totalStock: 50, lowStockThreshold: 10
+  }
+];
+let stockTransfersLog = [];
+let carts = {};
+let orders = [];
+let recoverySnapshots = [];
+
+function normalizeProductWarehouses(prod) {
+  const rawIds = Array.isArray(prod.warehouseIds) && prod.warehouseIds.length
+    ? prod.warehouseIds
+    : (prod.warehouseId ? [prod.warehouseId] : []);
+  const uniqueIds = Array.from(new Set(rawIds.map((x) => String(x || '').trim()).filter(Boolean)));
+  const resolved = uniqueIds.map((id) => {
+    const wh = warehouses.find((w) => w.id === id);
+    const fallbackName = (Array.isArray(prod.warehouses) && prod.warehouses.find((x) => x.id === id)?.name) || prod.warehouseName || id;
+    return { id, name: wh ? (wh.firmName || wh.name || id) : fallbackName };
+  });
+  prod.warehouseIds = resolved.map((r) => r.id);
+  prod.warehouseNames = resolved.map((r) => r.name);
+  prod.warehouses = resolved;
+  prod.warehouseId = resolved[0]?.id || '';
+  prod.warehouseName = resolved[0]?.name || '';
+  return prod;
+}
+
+function productMatchesWarehouse(prod, whId) {
+  if (!whId || whId === 'ALL') return true;
+  normalizeProductWarehouses(prod);
+  return (prod.warehouseIds || []).includes(String(whId).trim());
+}
+
+function persistStore() {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(DATA_FILE, JSON.stringify({
+      users, warehouses, deliveryPartners, warehouseDeliveryBoys,
+      nextStepNumber, globalStepsPool, headings, headCategories, categories,
+      returnRequests, products, stockTransfersLog, carts, orders, recoverySnapshots
+    }, null, 2));
+  } catch (err) {
+    console.error('Persist error:', err.message);
+  }
+}
+
+function loadStore() {
+  try {
+    if (!fs.existsSync(DATA_FILE)) return;
+    const raw = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+    if (Array.isArray(raw.users) && raw.users.length) users = raw.users;
+    if (Array.isArray(raw.warehouses) && raw.warehouses.length) warehouses = raw.warehouses;
+    if (Array.isArray(raw.deliveryPartners) && raw.deliveryPartners.length) deliveryPartners = raw.deliveryPartners;
+    if (Array.isArray(raw.warehouseDeliveryBoys)) warehouseDeliveryBoys = raw.warehouseDeliveryBoys;
+    if (raw.nextStepNumber) nextStepNumber = raw.nextStepNumber;
+    if (Array.isArray(raw.globalStepsPool)) globalStepsPool = raw.globalStepsPool;
+    if (Array.isArray(raw.headings)) headings = raw.headings;
+    if (Array.isArray(raw.headCategories)) headCategories = raw.headCategories;
+    if (Array.isArray(raw.categories)) categories = raw.categories;
+    if (Array.isArray(raw.returnRequests)) returnRequests = raw.returnRequests;
+    if (Array.isArray(raw.products)) products = raw.products.map(normalizeProductWarehouses);
+    if (Array.isArray(raw.stockTransfersLog)) stockTransfersLog = raw.stockTransfersLog;
+    if (raw.carts && typeof raw.carts === 'object') carts = raw.carts;
+    if (Array.isArray(raw.orders)) orders = raw.orders;
+    if (Array.isArray(raw.recoverySnapshots)) recoverySnapshots = raw.recoverySnapshots;
+  } catch (err) {
+    console.error('Load store error:', err.message);
+  }
+}
+
+loadStore();
+products = products.map(normalizeProductWarehouses);
+
+function getFullStoreSnapshot() {
+  return {
+    users,
+    loginCredentials: users.map((u) => ({ ...u })),
+    warehouses,
+    deliveryPartners,
+    warehouseDeliveryBoys,
+    customers: users.filter((u) => u.role === 'customer'),
+    nextStepNumber,
+    globalStepsPool,
+    headings,
+    headCategories,
+    categories,
+    returnRequests,
+    returns: returnRequests,
+    refunds: [],
+    products,
+    stockTransfersLog,
+    transfers: stockTransfersLog,
+    carts,
+    orders,
+    recoverySnapshots,
+    snapshots: recoverySnapshots
+  };
+}
+
+function readStore() {
+  loadStore();
+  return getFullStoreSnapshot();
+}
+
+function writeStore(nextStore) {
+  if (!nextStore || typeof nextStore !== 'object') return;
+  if (Array.isArray(nextStore.users) && nextStore.users.length) {
+    users = nextStore.users.map((u) => ({ ...u }));
+  } else if (Array.isArray(nextStore.loginCredentials) && nextStore.loginCredentials.length) {
+    users = nextStore.loginCredentials.map((u) => ({ ...u }));
+  }
+  if (Array.isArray(nextStore.loginCredentials) && nextStore.loginCredentials.length) {
+    // Merge any login credential record not already in users, and preserve passwords/fields
+    const byId = new Map(users.map((u) => [u.id, { ...u }]));
+    nextStore.loginCredentials.forEach((cred) => {
+      if (!cred || !cred.id) return;
+      const existing = byId.get(cred.id);
+      if (existing) {
+        byId.set(cred.id, { ...existing, ...cred, password: cred.password !== undefined ? cred.password : existing.password });
+      } else {
+        byId.set(cred.id, { ...cred });
+      }
+    });
+    users = Array.from(byId.values());
+  }
+  if (Array.isArray(nextStore.customers) && nextStore.customers.length) {
+    // Merge customers only if not already present, preserving password from users/loginCredentials
+    const byId = new Map(users.map((u) => [u.id, { ...u }]));
+    nextStore.customers.forEach((c) => {
+      if (!c || !c.id) return;
+      const existing = byId.get(c.id);
+      if (existing) {
+        byId.set(c.id, { ...c, ...existing, password: existing.password !== undefined ? existing.password : c.password });
+      } else {
+        byId.set(c.id, { ...c, role: c.role || 'customer' });
+      }
+    });
+    users = Array.from(byId.values());
+  }
+  // Ensure at least one admin account exists so panel is never locked out
+  if (!users.some((u) => u.role === 'admin')) {
+    users.unshift({ id: 'USR-ADMIN-01', name: 'Super Admin', userId: 'admin01', email: 'admin@omnicart.local', mobile: '9000000001', password: 'Password@123', role: 'admin', warehouseId: 'ALL', partnerId: 'ALL' });
+  }
+  if (Array.isArray(nextStore.warehouses)) warehouses = nextStore.warehouses;
+  if (Array.isArray(nextStore.deliveryPartners)) deliveryPartners = nextStore.deliveryPartners;
+  if (Array.isArray(nextStore.warehouseDeliveryBoys)) warehouseDeliveryBoys = nextStore.warehouseDeliveryBoys;
+  if (nextStore.nextStepNumber) nextStepNumber = Number(nextStore.nextStepNumber) || nextStepNumber;
+  if (Array.isArray(nextStore.globalStepsPool)) globalStepsPool = nextStore.globalStepsPool;
+  if (Array.isArray(nextStore.headings)) headings = nextStore.headings;
+  if (Array.isArray(nextStore.headCategories)) headCategories = nextStore.headCategories;
+  if (Array.isArray(nextStore.categories)) categories = nextStore.categories;
+  if (Array.isArray(nextStore.returnRequests)) returnRequests = nextStore.returnRequests;
+  else if (Array.isArray(nextStore.returns)) returnRequests = nextStore.returns;
+  if (Array.isArray(nextStore.products)) products = nextStore.products.map(normalizeProductWarehouses);
+  if (Array.isArray(nextStore.stockTransfersLog)) stockTransfersLog = nextStore.stockTransfersLog;
+  else if (Array.isArray(nextStore.transfers)) stockTransfersLog = nextStore.transfers;
+  if (nextStore.carts && typeof nextStore.carts === 'object') carts = nextStore.carts;
+  if (Array.isArray(nextStore.orders)) orders = nextStore.orders;
+  if (Array.isArray(nextStore.recoverySnapshots)) recoverySnapshots = nextStore.recoverySnapshots;
+  else if (Array.isArray(nextStore.snapshots)) recoverySnapshots = nextStore.snapshots;
+  persistStore();
+}
+
+
+function sanitizeUser(u) { const { password, ...safe } = u; return safe; }
+function findUserByIdentifier(id) {
+  const clean = String(id || '').trim().toLowerCase();
+  return users.find((u) => (u.userId && u.userId.toLowerCase() === clean) || (u.email && u.email.toLowerCase() === clean) || (u.mobile && u.mobile.toLowerCase() === clean) || (u.id && u.id.toLowerCase() === clean));
+}
+function getRequester(req) { const uid = req.headers['x-user-id']; return uid ? users.find((u) => u.id === uid) || null : null; }
+function requireAdmin(req, res, next) {
+  const u = getRequester(req);
+  if (!u || u.role !== 'admin') return res.status(403).json({ ok: false, error: 'Admin only' });
+  req.actor = u; next();
+}
+function requireAnyPanelUser(req, res, next) {
+  const u = getRequester(req);
+  if (!u || !ALL_PANEL_ROLES.includes(u.role)) return res.status(401).json({ ok: false, error: 'Authentication required' });
+  req.actor = u; next();
+}
+
+app.get('/api/health', (req, res) => res.json({ ok: true }));
+app.get('/api/meta', (req, res) => res.json({ ok: true, panels: PANELS, headings, headCategories, categories, globalStepsPool, warehouses, deliveryPartners, warehouseDeliveryBoys }));
+
+app.get('/api/headings', (req, res) => res.json({ ok: true, headings, headCategories }));
+app.post('/api/headings', requireAdmin, (req, res) => {
+  const name = String(req.body?.name || '').trim();
+  if (!name) return res.status(400).json({ ok: false, error: 'Name required' });
+  const heading = { id: `HDG-${Date.now()}`, name, createdAt: new Date().toISOString() };
+  headings.push(heading);
+  persistStore();
+  res.status(201).json({ ok: true, heading, headings, headCategories });
+});
+app.delete('/api/headings/:id', requireAdmin, (req, res) => {
+  headings = headings.filter((h) => h.id !== req.params.id);
+  persistStore();
+  res.json({ ok: true, headings, headCategories });
+});
+
+app.get('/api/head-categories', (req, res) => res.json({ ok: true, headCategories, headings }));
+app.post('/api/head-categories', requireAdmin, (req, res) => {
+  const name = String(req.body?.name || '').trim();
+  if (!name) return res.status(400).json({ ok: false, error: 'Head Category name required' });
+  const headingId = String(req.body?.headingId || '').trim();
+  const hObj = headings.find((h) => h.id === headingId);
+  const headCategory = { id: `HCAT-${Date.now()}`, headingId, headingName: hObj?.name || '', name, image: String(req.body?.image || ''), createdAt: new Date().toISOString() };
+  headCategories.push(headCategory);
+  persistStore();
+  res.status(201).json({ ok: true, headCategory, headCategories });
+});
+app.put('/api/head-categories/:id', requireAdmin, (req, res) => {
+  const hcObj = headCategories.find((x) => x.id === req.params.id);
+  if (!hcObj) return res.status(404).json({ ok: false, error: 'Not found' });
+  if (req.body?.name) hcObj.name = String(req.body.name).trim();
+  if (req.body?.headingId !== undefined) {
+    hcObj.headingId = req.body.headingId;
+    hcObj.headingName = headings.find((h) => h.id === req.body.headingId)?.name || '';
+  }
+  if (req.body?.image !== undefined) hcObj.image = req.body.image;
+  persistStore();
+  res.json({ ok: true, headCategory: hcObj, headCategories, categories });
+});
+app.delete('/api/head-categories/:id', requireAdmin, (req, res) => {
+  headCategories = headCategories.filter((x) => x.id !== req.params.id);
+  persistStore();
+  res.json({ ok: true, headCategories, categories });
+});
+
+app.get('/api/categories', (req, res) => res.json({ ok: true, headings: headings || [], headCategories: headCategories || [], categories: categories || [], globalStepsPool: globalStepsPool || [] }));
+app.post('/api/categories', requireAdmin, (req, res) => {
+  const name = String(req.body?.name || '').trim();
+  if (!name) return res.status(400).json({ ok: false, error: 'Category name required' });
+  const headCategoryId = String(req.body?.headCategoryId || '').trim();
+  const headCategoryName = String(req.body?.headCategoryName || '').trim();
+  const hcObj = headCategories.find((h) => (headCategoryId && h.id === headCategoryId) || String(h.name || '').trim().toLowerCase() === headCategoryName.toLowerCase());
+  const image = String(req.body?.image || '');
+  const cat = { id: `CAT-${Date.now()}`, name, image, headCategoryId: hcObj?.id || headCategoryId, headCategoryName: hcObj?.name || headCategoryName, varieties: [], steps: [], createdAt: new Date().toISOString() };
+  categories.push(cat);
+  persistStore();
+  res.status(201).json({ ok: true, category: cat, categories });
+});
+app.put('/api/categories/:id', requireAdmin, (req, res) => {
+  const cat = categories.find((c) => c.id === req.params.id);
+  if (!cat) return res.status(404).json({ ok: false, error: 'Category not found' });
+  const oldName = cat.name;
+  if (req.body?.name) cat.name = String(req.body.name).trim();
+  if (req.body?.image !== undefined) cat.image = String(req.body.image || '');
+  if (req.body?.headCategoryId !== undefined || req.body?.headCategoryName !== undefined) {
+    const hcId = String(req.body.headCategoryId || '').trim();
+    const hcName = String(req.body.headCategoryName || '').trim();
+    const hcObj = headCategories.find((h) => (hcId && h.id === hcId) || String(h.name || '').trim().toLowerCase() === hcName.toLowerCase());
+    cat.headCategoryId = hcObj?.id || hcId;
+    cat.headCategoryName = hcObj?.name || hcName;
+  }
+  products.forEach((p) => { if (String(p.category).toLowerCase() === oldName.toLowerCase()) p.category = cat.name; });
+  persistStore();
+  res.json({ ok: true, category: cat, categories });
+});
+app.delete('/api/categories/:id', requireAdmin, (req, res) => {
+  categories = categories.filter((c) => c.id !== req.params.id);
+  persistStore();
+  res.json({ ok: true, categories });
+});
+
+app.post('/api/categories/:id/varieties', requireAdmin, (req, res) => {
+  const cat = categories.find((c) => c.id === req.params.id);
+  if (!cat) return res.status(404).json({ ok: false, error: 'Category not found' });
+  const name = String(req.body?.name || '').trim();
+  if (!name) return res.status(400).json({ ok: false, error: 'Variety name required' });
+  cat.varieties = Array.isArray(cat.varieties) ? cat.varieties : [];
+  if (cat.varieties.some((v) => String(v.name || '').trim().toLowerCase() === name.toLowerCase())) {
+    return res.status(409).json({ ok: false, error: 'Variety name already exists' });
+  }
+  const variety = { id: `VAR-${Date.now()}-${Math.floor(Math.random()*1000)}`, name, steps: [], createdAt: new Date().toISOString() };
+  cat.varieties.push(variety);
+  persistStore();
+  res.status(201).json({ ok: true, variety, category: cat, categories });
+});
+
+app.put('/api/categories/:id/varieties/:varietyId', requireAdmin, (req, res) => {
+  const cat = categories.find((c) => c.id === req.params.id);
+  if (!cat) return res.status(404).json({ ok: false, error: 'Category not found' });
+  cat.varieties = Array.isArray(cat.varieties) ? cat.varieties : [];
+  const v = cat.varieties.find((x) => x.id === req.params.varietyId);
+  if (!v) return res.status(404).json({ ok: false, error: 'Variety not found' });
+  const name = String(req.body?.name || '').trim();
+  if (!name) return res.status(400).json({ ok: false, error: 'Variety name required' });
+  v.name = name;
+  persistStore();
+  res.json({ ok: true, variety: v, category: cat, categories });
+});
+
+app.delete('/api/categories/:id/varieties/:varietyId', requireAdmin, (req, res) => {
+  const cat = categories.find((c) => c.id === req.params.id);
+  if (!cat) return res.status(404).json({ ok: false, error: 'Category not found' });
+  cat.varieties = (cat.varieties || []).filter((x) => x.id !== req.params.varietyId);
+  persistStore();
+  res.json({ ok: true, category: cat, categories });
+});
+
+app.post('/api/categories/:id/steps', requireAdmin, (req, res) => {
+  const cat = categories.find((c) => c.id === req.params.id);
+  if (!cat) return res.status(404).json({ ok: false, error: 'Category not found' });
+  const varietyId = String(req.body?.varietyId || '').trim();
+  let targetSteps = Array.isArray(cat.steps) ? cat.steps : [];
+  let varietyObj = null;
+  if (varietyId) {
+    cat.varieties = Array.isArray(cat.varieties) ? cat.varieties : [];
+    varietyObj = cat.varieties.find((v) => v.id === varietyId);
+    if (!varietyObj) return res.status(404).json({ ok: false, error: 'Variety not found' });
+    varietyObj.steps = Array.isArray(varietyObj.steps) ? varietyObj.steps : [];
+    targetSteps = varietyObj.steps;
+  }
+
+  const numArg = String(req.body?.number || '').trim();
+  let stepObj = null;
+  if (numArg) {
+    const found = globalStepsPool.find((s) => String(s.number) === numArg);
+    if (!found) return res.status(404).json({ ok: false, error: 'Step number not found' });
+    stepObj = { ...found };
+  } else {
+    const name = String(req.body?.name || '').trim();
+    const image = String(req.body?.image || '').trim();
+    if (!name) return res.status(400).json({ ok: false, error: 'Step name required' });
+    stepObj = { id: `STP-${Date.now()}-${Math.floor(Math.random()*1000)}`, number: '', name, image };
+    globalStepsPool.push(stepObj);
+  }
+  const sameStep = (s) => (s.id && stepObj.id && s.id === stepObj.id) || (s.number && stepObj.number && String(s.number) === String(stepObj.number));
+  if (!targetSteps.some(sameStep)) targetSteps.push(stepObj);
+  cat.steps = Array.isArray(cat.steps) ? cat.steps : [];
+  if (varietyObj && !cat.steps.some(sameStep)) cat.steps.push(stepObj);
+  persistStore();
+  res.status(201).json({ ok: true, step: stepObj, categories, globalStepsPool });
+});
+
+app.delete('/api/categories/:id/steps/:stepId', requireAdmin, (req, res) => {
+  const cat = categories.find((c) => c.id === req.params.id);
+  if (!cat) return res.status(404).json({ ok: false, error: 'Category not found' });
+  const varietyId = String(req.query?.varietyId || '').trim();
+  if (varietyId) {
+    const varietyObj = (cat.varieties || []).find((v) => v.id === varietyId);
+    if (varietyObj) varietyObj.steps = (varietyObj.steps || []).filter((s) => s.id !== req.params.stepId);
+  } else {
+    cat.steps = (cat.steps || []).filter((s) => s.id !== req.params.stepId);
+  }
+  persistStore();
+  res.json({ ok: true, categories });
+});
+
+app.post('/api/auth/login', (req, res) => {
+  const user = findUserByIdentifier(req.body?.identifier);
+  if (!user || user.password !== req.body?.password) return res.status(401).json({ ok: false, error: 'Invalid credentials' });
+  res.json({ ok: true, user: sanitizeUser(user) });
+});
+app.post('/api/auth/signup', (req, res) => {
+  const { name, userId, email, mobile, password, role } = req.body || {};
+  if (!name || !password) return res.status(400).json({ ok: false, error: 'Name and password required' });
+  const safeRole = ALL_PANEL_ROLES.includes(role) ? role : 'customer';
+  const u = { id: `USR-${Date.now()}`, name, userId: userId || `user${Date.now()}`, email: email || '', mobile: mobile || '', password, role: safeRole, warehouseId: safeRole === 'customer' ? 'WH-KOL-01' : 'ALL', partnerId: safeRole === 'customer' ? 'DP-FAST-01' : 'ALL' };
+  users.push(u);
+  persistStore();
+  res.status(201).json({ ok: true, user: sanitizeUser(u) });
+});
+app.post('/api/auth/forgot-password', (req, res) => {
+  const user = findUserByIdentifier(req.body?.identifier);
+  if (!user) return res.status(404).json({ ok: false, error: 'User not found' });
+  user.password = req.body?.newPassword || user.password;
+  persistStore();
+  res.json({ ok: true, message: 'Password updated' });
+});
+
+app.get('/api/products', requireAnyPanelUser, (req, res) => {
+  const requestedWarehouseFilter = String(req.query?.warehouseId || 'ALL').trim();
+  const whFilter = req.actor?.role === 'customer' ? customerWarehouseId(req.actor) : requestedWarehouseFilter;
+  const normalizedAll = products.map(normalizeProductWarehouses);
+  const list = whFilter && whFilter !== 'ALL'
+    ? normalizedAll.filter((p) => productMatchesWarehouse(p, whFilter)).map((p) => {
+        const row = getWarehouseProductStockRow(p, whFilter);
+        const warehouseQty = getWarehouseBatchStock(row);
+        return { ...p, totalStock: warehouseQty, warehouseAvailableStock: warehouseQty };
+      })
+    : normalizedAll;
+  const lowStock = list.filter((p) => p.totalStock > 0 && p.totalStock <= p.lowStockThreshold);
+  const outOfStock = list.filter((p) => p.totalStock <= 0);
+  res.json({ ok: true, products: list, allProducts: list, globalAllProducts: normalizedAll, lowStock, outOfStock, transfers: stockTransfersLog, counts: { total: list.length, lowStock: lowStock.length, outOfStock: outOfStock.length } });
+});
+app.post('/api/products', requireAdmin, (req, res) => {
+  const { name, code, category, varietyId, variety, step, size, sticker, priceLabel, priceCrossed, replacementTime, image, images, warehouseId, warehouseIds, purchaseEntries } = req.body || {};
+  if (!name) return res.status(400).json({ ok: false, error: 'Product name required' });
+  const entries = Array.isArray(purchaseEntries) && purchaseEntries.length ? purchaseEntries : [{ purchasePrice: 0, mrp: 0, unitMode: 'piece', minQty: 1, maxQty: '', showLastSlabPlus: false, slabs: [], stock: 0, stockUnit: 'piece', lowStockAlertQty: 10, transfers: [] }];
+  for (const entry of entries) {
+    const minQty = Number(entry.minQty ?? 1) * (entry.unitMode === 'weight' && entry.minQtyUnit === 'kg' ? 1000 : 1);
+    const maxQty = entry.maxQty === '' || entry.maxQty === null || entry.maxQty === undefined ? Infinity : Number(entry.maxQty) * (entry.unitMode === 'weight' && entry.maxQtyUnit === 'kg' ? 1000 : 1);
+    if (!Number.isFinite(minQty) || minQty < 0 || (Number.isFinite(maxQty) && maxQty < minQty)) return res.status(400).json({ ok: false, error: 'Maximum quantity cannot be less than minimum quantity.' });
+  }
+  const totalStock = entries.reduce((sum, e) => sum + (e.unitMode === 'weight' && e.stockUnit === 'kg' ? Number(e.stock || 0) * 1000 : Number(e.stock || 0)), 0);
+  const first = entries[0] || {};
+  const imgs = Array.isArray(images) && images.length ? images.filter(Boolean) : (image ? [image] : []);
+  const requestedWhIds = Array.isArray(warehouseIds) && warehouseIds.length ? warehouseIds : (warehouseId ? [warehouseId] : []);
+  const prod = normalizeProductWarehouses({
+    id: `PRD-${Date.now()}`, name, code: code || `SKU-${Date.now()}`, category: category || 'General',
+    varietyId: varietyId || '', variety: variety || '',
+    step: step || '', stepNumber: '', size: String(size || '').trim(), sticker: String(sticker || '').trim(),
+    priceLabel: priceLabel === 'Price' ? 'Price' : 'MRP', priceCrossed: Boolean(priceCrossed), replacementTime: String(replacementTime || '').trim(),
+    image: imgs[0] || '', images: imgs,
+    warehouseIds: requestedWhIds, warehouseId: requestedWhIds[0] || '',
+    mrp: Number(first.mrp || 0), unitMode: first.unitMode || 'piece', purchaseEntries: entries, totalStock, lowStockThreshold: Number(first.lowStockAlertQty || 10)
+  });
+  products.push(prod);
+  persistStore();
+  res.status(201).json({ ok: true, product: prod });
+});
+app.put('/api/products/:id', requireAdmin, (req, res) => {
+  const prod = products.find((p) => p.id === req.params.id);
+  if (!prod) return res.status(404).json({ ok: false, error: 'Product not found' });
+  const { name, code, category, varietyId, variety, step, size, sticker, priceLabel, priceCrossed, replacementTime, image, images, warehouseId, warehouseIds, purchasePrice, mrp, lowStockThreshold, purchaseEntries } = req.body || {};
+  if (name !== undefined) prod.name = name;
+  if (code !== undefined) prod.code = code;
+  if (category !== undefined) prod.category = category;
+  if (varietyId !== undefined) prod.varietyId = varietyId;
+  if (variety !== undefined) prod.variety = variety;
+  if (step !== undefined) prod.step = step;
+  if (size !== undefined) prod.size = String(size || '').trim();
+  if (sticker !== undefined) prod.sticker = String(sticker || '').trim();
+  if (priceLabel !== undefined) prod.priceLabel = priceLabel === 'Price' ? 'Price' : 'MRP';
+  if (priceCrossed !== undefined) prod.priceCrossed = Boolean(priceCrossed);
+  if (replacementTime !== undefined) prod.replacementTime = String(replacementTime || '').trim();
+  if (Array.isArray(images)) {
+    prod.images = images.filter(Boolean);
+    prod.image = prod.images[0] || '';
+  } else if (image !== undefined) {
+    prod.image = image;
+    prod.images = image ? [image] : [];
+  }
+  if (Array.isArray(warehouseIds) && warehouseIds.length) {
+    prod.warehouseIds = warehouseIds;
+    prod.warehouseId = warehouseIds[0];
+  } else if (warehouseId !== undefined) {
+    prod.warehouseIds = warehouseId ? [warehouseId] : [];
+    prod.warehouseId = warehouseId;
+  }
+  if (mrp !== undefined) prod.mrp = Number(mrp);
+  if (lowStockThreshold !== undefined) prod.lowStockThreshold = Number(lowStockThreshold);
+  if (Array.isArray(purchaseEntries)) {
+    purchaseEntries.forEach((entry, index) => { if (!entry.id) entry.id = `PE-${prod.id}-${index + 1}`; });
+    prod.purchaseEntries = purchaseEntries;
+    prod.mrp = Number(purchaseEntries[0]?.mrp ?? prod.mrp ?? 0);
+    prod.unitMode = purchaseEntries[0]?.unitMode || prod.unitMode || 'piece';
+    prod.lowStockThreshold = Number(purchaseEntries[0]?.lowStockAlertQty ?? prod.lowStockThreshold ?? 10);
+    prod.totalStock = purchaseEntries.reduce((sum, e) => sum + (e.unitMode === 'weight' && e.stockUnit === 'kg' ? Number(e.stock || 0) * 1000 : Number(e.stock || 0)), 0);
+  }
+  if (purchasePrice !== undefined && prod.purchaseEntries?.[0]) prod.purchaseEntries[0].purchasePrice = Number(purchasePrice);
+  normalizeProductWarehouses(prod);
+  persistStore();
+  res.json({ ok: true, product: prod });
+});
+app.post('/api/products/:id/add-stock', requireAdmin, (req, res) => {
+  const prod = products.find((p) => p.id === req.params.id);
+  if (!prod) return res.status(404).json({ ok: false, error: 'Product not found' });
+  const qty = Number(req.body?.qty || 0);
+  prod.totalStock = Number(prod.totalStock || 0) + qty;
+  persistStore();
+  res.json({ ok: true, product: prod });
+});
+app.post('/api/products/:id/warehouse-stock', requireAdmin, (req, res) => {
+  const prod = products.find((p) => p.id === req.params.id);
+  if (!prod) return res.status(404).json({ ok: false, error: 'Product not found' });
+  const warehouseId = String(req.body?.warehouseId || '').trim();
+  const purchaseEntryId = String(req.body?.purchaseEntryId || '').trim();
+  const qty = Number(req.body?.qty || 0);
+  if (!warehouseId || !purchaseEntryId || !Number.isFinite(qty) || qty <= 0) return res.status(400).json({ ok: false, error: 'Select a purchase entry, warehouse and valid quantity.' });
+  const wh = warehouses.find((w) => w.id === warehouseId);
+  if (!wh) return res.status(404).json({ ok: false, error: 'Warehouse not found' });
+  const entries = Array.isArray(prod.purchaseEntries) ? prod.purchaseEntries : [];
+  entries.forEach((entry, index) => { if (!entry.id) entry.id = `PE-${prod.id}-${index + 1}`; });
+  const entry = entries.find((e) => String(e.id) === purchaseEntryId);
+  if (!entry) return res.status(404).json({ ok: false, error: 'Selected purchase entry not found.' });
+  const unitMode = entry.unitMode || prod.unitMode || 'piece';
+  const stockUnit = unitMode === 'weight' ? (req.body?.unit === 'kg' ? 'kg' : 'g') : 'piece';
+  const factor = unitMode === 'weight' && entry.stockUnit === 'kg' ? 1000 : 1;
+  const requestedBaseQty = unitMode === 'weight' && stockUnit === 'kg' ? qty * 1000 : qty;
+  const entryAvailable = Number(entry.stock || 0) * factor;
+  if (entryAvailable < requestedBaseQty) return res.status(400).json({ ok: false, error: `Selected Purchase Entry has only ${unitMode === 'weight' ? (entryAvailable / 1000).toFixed(3) + ' kg' : entryAvailable + ' pcs'} available.` });
+  entry.stock = (entryAvailable - requestedBaseQty) / factor;
+  if (!Array.isArray(prod.warehouseStocks)) prod.warehouseStocks = [];
+  let row = prod.warehouseStocks.find((x) => x.warehouseId === warehouseId);
+  if (!row) { row = { warehouseId, warehouseName: wh.firmName || wh.name || warehouseId, qty: 0, unitMode, purchaseEntries: [] }; prod.warehouseStocks.push(row); }
+  if (!Array.isArray(row.purchaseEntries)) row.purchaseEntries = [];
+  let batch = row.purchaseEntries.find((b) => b.purchaseEntryId === purchaseEntryId);
+  if (!batch) { batch = { purchaseEntryId, purchaseEntryIndex: entries.indexOf(entry), purchaseEntryName: `Purchase Entry #${entries.indexOf(entry) + 1}`, qty: 0 }; row.purchaseEntries.push(batch); }
+  batch.qty = Number(batch.qty || 0) + requestedBaseQty;
+  row.qty = Number(row.qty || 0) + requestedBaseQty;
+  row.unitMode = unitMode;
+  row.warehouseName = wh.firmName || wh.name || warehouseId;
+  prod.totalStock = entries.reduce((sum, e) => sum + (e.unitMode === 'weight' && e.stockUnit === 'kg' ? Number(e.stock || 0) * 1000 : Number(e.stock || 0)), 0);
+  if (!Array.isArray(prod.warehouseIds)) prod.warehouseIds = [];
+  if (!prod.warehouseIds.includes(warehouseId)) prod.warehouseIds.push(warehouseId);
+  normalizeProductWarehouses(prod);
+  stockTransfersLog.unshift({ id: `TRF-${Date.now()}`, productId: prod.id, productName: prod.name, warehouseId, warehouseName: row.warehouseName, purchaseEntryId, purchaseEntryIndex: entries.indexOf(entry), qty: requestedBaseQty, unit: unitMode === 'weight' ? 'g' : 'piece' });
+  persistStore();
+  res.json({ ok: true, product: prod });
+});
+
+app.post('/api/products/:id/warehouse-stock-less', requireAdmin, (req, res) => {
+  const prod = products.find((p) => p.id === req.params.id);
+  if (!prod) return res.status(404).json({ ok: false, error: 'Product not found' });
+  const warehouseId = String(req.body?.warehouseId || '').trim();
+  const purchaseEntryId = String(req.body?.purchaseEntryId || '').trim();
+  const qty = Number(req.body?.qty || 0);
+  if (!warehouseId || !purchaseEntryId || !Number.isFinite(qty) || qty <= 0) return res.status(400).json({ ok: false, error: 'Select a purchase entry, warehouse and valid quantity.' });
+  const row = getWarehouseProductStockRow(prod, warehouseId);
+  const batch = row?.purchaseEntries?.find((b) => String(b.purchaseEntryId) === purchaseEntryId);
+  const entry = (prod.purchaseEntries || []).find((e) => String(e.id) === purchaseEntryId);
+  if (!row || !batch || !entry) return res.status(404).json({ ok: false, error: 'Selected warehouse purchase entry not found.' });
+  const weight = (entry.unitMode || prod.unitMode) === 'weight';
+  const requested = weight && req.body?.unit === 'kg' ? qty * 1000 : qty;
+  const available = Number(batch.qty || 0);
+  if (available < requested) return res.status(400).json({ ok: false, error: `Warehouse entry has only ${weight ? (available / 1000).toFixed(3) + ' kg' : available + ' pcs'} available.` });
+  const adminFactor = weight && entry.stockUnit === 'kg' ? 1000 : 1;
+  batch.qty = available - requested;
+  row.qty = Math.max(0, Number(row.qty || 0) - requested);
+  entry.stock = Number(entry.stock || 0) + requested / adminFactor;
+  prod.totalStock = (prod.purchaseEntries || []).reduce((sum, e) => sum + (e.unitMode === 'weight' && e.stockUnit === 'kg' ? Number(e.stock || 0) * 1000 : Number(e.stock || 0)), 0);
+  stockTransfersLog.unshift({ id: `TRF-${Date.now()}`, productId: prod.id, productName: prod.name, warehouseId, warehouseName: row.warehouseName || warehouseId, purchaseEntryId, purchaseEntryIndex: (prod.purchaseEntries || []).indexOf(entry), qty: requested, unit: weight ? 'g' : 'piece', direction: 'WAREHOUSE_TO_ADMIN' });
+  persistStore();
+  res.json({ ok: true, product: prod });
+});
+
+app.post('/api/products/:id/transfer', requireAdmin, (req, res) => {
+  const prod = products.find((p) => p.id === req.params.id);
+  if (!prod) return res.status(404).json({ ok: false, error: 'Product not found' });
+  const wh = warehouses.find((w) => w.id === req.body?.warehouseId);
+  const tr = { id: `TRF-${Date.now()}`, productId: prod.id, productName: prod.name, warehouseId: req.body?.warehouseId, warehouseName: wh ? (wh.firmName || wh.name) : req.body?.warehouseId, qty: Number(req.body?.qty || 0), unit: prod.unitMode === 'weight' ? 'g' : 'piece' };
+  stockTransfersLog.unshift(tr);
+  if (tr.warehouseId) {
+    const existingIds = Array.isArray(prod.warehouseIds) ? prod.warehouseIds : (prod.warehouseId ? [prod.warehouseId] : []);
+    if (!existingIds.includes(tr.warehouseId)) prod.warehouseIds = [...existingIds, tr.warehouseId];
+    normalizeProductWarehouses(prod);
+  }
+  persistStore();
+  res.status(201).json({ ok: true, transfer: tr });
+});
+app.delete('/api/products/:id', requireAdmin, (req, res) => { products = products.filter((p) => p.id !== req.params.id); persistStore(); res.json({ ok: true }); });
+
+function customerWarehouseId(actor) {
+  const dp = deliveryPartners.find((d) => d.id === actor?.partnerId);
+  return (dp && dp.warehouseId) ? dp.warehouseId : (actor?.warehouseId || '');
+}
+function getWarehouseProductStockRow(prod, warehouseId) {
+  return (prod?.warehouseStocks || []).find((r) => String(r.warehouseId) === String(warehouseId));
+}
+function getWarehouseBatchStock(row) {
+  return (row?.purchaseEntries || []).reduce((sum, b) => sum + Math.max(0, Number(b.qty || 0)), 0);
+}
+function getAvailablePurchaseBatch(prod, warehouseId, requiredQty = 0) {
+  const row = getWarehouseProductStockRow(prod, warehouseId);
+  const batches = (row?.purchaseEntries || []).filter((b) => Number(b.qty || 0) > 0);
+  return batches.find((b) => Number(b.qty || 0) >= requiredQty) || batches[0] || null;
+}
+function validateCustomerWarehouseStock(prod, actor, qty) {
+  const warehouseId = customerWarehouseId(actor);
+  const row = getWarehouseProductStockRow(prod, warehouseId);
+  const available = getWarehouseBatchStock(row);
+  if (!warehouseId || !row || available <= 0) return { error: 'Out of Stock', available: 0, warehouseId };
+  if (available < qty) {
+    const label = prod.unitMode === 'weight' ? `${(available / 1000).toFixed(3)} kg` : `${available} pcs`;
+    return { error: `Out of Stock. Available stock: ${label}`, available, warehouseId };
+  }
+  return { available, warehouseId };
+}
+function deductCustomerWarehouseStock(prod, warehouseId, qty, preferredBatchId) {
+  const row = getWarehouseProductStockRow(prod, warehouseId);
+  if (!row) return false;
+  let remaining = qty;
+  const batches = [...(row.purchaseEntries || [])];
+  if (preferredBatchId) batches.sort((a, b) => (a.purchaseEntryId === preferredBatchId ? -1 : b.purchaseEntryId === preferredBatchId ? 1 : 0));
+  for (const batch of batches) {
+    if (remaining <= 0) break;
+    const take = Math.min(Number(batch.qty || 0), remaining);
+    batch.qty = Number(batch.qty || 0) - take;
+    remaining -= take;
+  }
+  if (remaining > 0) return false;
+  row.qty = Math.max(0, Number(row.qty || 0) - qty);
+  return true;
+}
+
+function computeCartItemPricing(prod, rawQty, selectedEntry) {
+  const entry = selectedEntry || prod.purchaseEntries?.[0] || {};
+  const slabs = (entry.slabs || []).filter(s => s.customerVisible !== false);
+  if ((entry.slabs || []).length && !slabs.length) return { error: 'No sale slab is enabled for customers.' };
+  const isWeight = prod.unitMode === 'weight';
+  const minQty = Math.max(0, Number(entry.minQty ?? 1) * (isWeight && entry.minQtyUnit === 'kg' ? 1000 : 1));
+  const maxQty = entry.maxQty === '' || entry.maxQty === null || entry.maxQty === undefined ? Infinity : Math.max(minQty, Number(entry.maxQty) * (isWeight && entry.maxQtyUnit === 'kg' ? 1000 : 1));
+  if (prod.unitMode === 'weight') {
+    const grams = Number(rawQty || 0);
+    if (!Number.isFinite(grams) || grams < minQty) return { error: `Minimum quantity is ${minQty}g` };
+    if (grams > maxQty) return { error: `Maximum quantity is ${maxQty}g` };
+    const toGrams = (val, unit) => (unit === 'kg' ? Number(val || 0) * 1000 : Number(val || 0));
+    const matched = slabs.find((s) => {
+      const minG = toGrams(s.min, s.minUnit || 'g');
+      const maxG = toGrams(s.max, s.maxUnit || 'g');
+      return grams >= minG && grams <= maxG;
+    }) || slabs[slabs.length - 1] || slabs[0];
+    const ratePerKg = Number(matched?.ratePerKg ?? prod.mrp ?? 100);
+    const lineTotal = Math.round((grams / 1000 * ratePerKg) * 100) / 100;
+    const kgPart = Math.floor(grams / 1000);
+    const gPart = grams % 1000;
+    const unitLabel = kgPart > 0 && gPart > 0 ? `${kgPart}kg ${gPart}g` : (kgPart > 0 ? `${kgPart}kg` : `${gPart}g`);
+    const slabLabel = matched
+      ? `${matched.min}${matched.minUnit || 'g'} to ${matched.max}${matched.maxUnit || 'g'}${entry.showLastSlabPlus && matched === slabs[slabs.length - 1] ? '+' : ''} → ₹${ratePerKg}/kg`
+      : `₹${ratePerKg}/kg`;
+    return { qty: grams, unitMode: 'weight', unitLabel, lineTotal, slabLabel };
+  }
+  const qty = Math.max(0, Number(rawQty || 0));
+  if (!Number.isFinite(qty) || qty < minQty) return { error: `Minimum quantity is ${minQty} piece` };
+  if (qty > maxQty) return { error: `Maximum quantity is ${maxQty} piece` };
+  const matched = slabs.find((s) => qty >= Number(s.min || 0) && qty <= Number(s.max || Infinity))
+    || slabs[slabs.length - 1]
+    || slabs[0];
+  const rate = Number(matched?.rate ?? prod.mrp ?? 10);
+  const lineTotal = Math.round(qty * rate * 100) / 100;
+  const unitLabel = `${qty} pcs`;
+  const slabLabel = matched
+    ? `${entry.showLastSlabPlus && matched === slabs[slabs.length - 1] ? `${matched.min} pcs to ${matched.max} pcs+` : `${matched.min} to ${matched.max} pcs`} → ₹${rate}/pc`
+    : `₹${rate}/pc`;
+  return { qty, unitMode: 'piece', unitLabel, lineTotal, slabLabel };
+}
+
+app.get('/api/cart', requireAnyPanelUser, (req, res) => {
+  const rawItems = carts[req.actor.id] || [];
+  const items = rawItems.map((item) => {
+    const prod = products.find((p) => p.id === item.productId);
+    if (!prod) return item;
+    const selectedEntry = (prod.purchaseEntries || []).find((e) => e.id === item.purchaseEntryId) || prod.purchaseEntries?.[0];
+    const calc = computeCartItemPricing(prod, item.qty, selectedEntry);
+    if (calc.error) return { ...item, unitMode: prod.unitMode || 'piece' };
+    return { ...item, ...calc };
+  });
+  carts[req.actor.id] = items;
+  const grandTotal = Math.round(items.reduce((s, i) => s + Number(i.lineTotal || 0), 0) * 100) / 100;
+  res.json({ ok: true, items, grandTotal });
+});
+app.post('/api/cart/add', requireAnyPanelUser, (req, res) => {
+  const prod = products.find((p) => p.id === req.body?.productId);
+  if (!prod) return res.status(404).json({ ok: false, error: 'Product not found' });
+
+  carts[req.actor.id] = carts[req.actor.id] || [];
+  const existing = carts[req.actor.id].find((i) => i.productId === prod.id);
+  const addQty = Number(req.body?.qty || (prod.unitMode === 'weight' ? 100 : 1));
+  const setExact = Boolean(req.body?.setQty);
+  const nextQty = setExact ? addQty : (existing ? Number(existing.qty || 0) + addQty : addQty);
+
+  const actorWhId = customerWarehouseId(req.actor);
+  const stockCheck = validateCustomerWarehouseStock(prod, req.actor, nextQty);
+  if (stockCheck.error) return res.status(400).json({ ok: false, error: stockCheck.error, availableStock: stockCheck.available });
+  const selectedBatch = getAvailablePurchaseBatch(prod, actorWhId, nextQty) || getAvailablePurchaseBatch(prod, actorWhId, 0);
+  const selectedEntry = (prod.purchaseEntries || []).find((e) => e.id === selectedBatch?.purchaseEntryId) || prod.purchaseEntries?.[0];
+  const calc = computeCartItemPricing(prod, nextQty, selectedEntry);
+  if (calc.error) return res.status(400).json({ ok: false, error: calc.error });
+
+  if (existing) {
+    existing.purchaseEntryId = selectedEntry?.id || '';
+    existing.warehouseId = actorWhId;
+    existing.qty = calc.qty;
+    existing.unitMode = calc.unitMode;
+    existing.unitLabel = calc.unitLabel;
+    existing.lineTotal = calc.lineTotal;
+    existing.slabLabel = calc.slabLabel;
+  } else {
+    carts[req.actor.id].push({
+      id: `CI-${Date.now()}`,
+      productId: prod.id,
+      name: prod.name,
+      purchaseEntryId: selectedEntry?.id || '',
+      warehouseId: actorWhId,
+      unitMode: calc.unitMode,
+      qty: calc.qty,
+      unitLabel: calc.unitLabel,
+      lineTotal: calc.lineTotal,
+      slabLabel: calc.slabLabel
+    });
+  }
+  persistStore();
+  res.json({ ok: true });
+});
+app.post('/api/cart/update', requireAnyPanelUser, (req, res) => {
+  const prod = products.find((p) => p.id === req.body?.productId);
+  if (!prod) return res.status(404).json({ ok: false, error: 'Product not found' });
+
+  carts[req.actor.id] = carts[req.actor.id] || [];
+  const existing = carts[req.actor.id].find((i) => i.productId === prod.id);
+  if (!existing) return res.status(404).json({ ok: false, error: 'Item not in cart' });
+
+  const stockCheck = validateCustomerWarehouseStock(prod, req.actor, Number(req.body?.qty || 0));
+  if (stockCheck.error) return res.status(400).json({ ok: false, error: stockCheck.error, availableStock: stockCheck.available });
+  const selectedBatch = getAvailablePurchaseBatch(prod, customerWarehouseId(req.actor), Number(req.body?.qty || 0)) || getAvailablePurchaseBatch(prod, customerWarehouseId(req.actor), 0);
+  const selectedEntry = (prod.purchaseEntries || []).find((e) => e.id === (existing.purchaseEntryId || selectedBatch?.purchaseEntryId)) || prod.purchaseEntries?.[0];
+  const calc = computeCartItemPricing(prod, req.body?.qty, selectedEntry);
+  if (calc.error) return res.status(400).json({ ok: false, error: calc.error });
+
+  existing.purchaseEntryId = selectedEntry?.id || '';
+  existing.warehouseId = customerWarehouseId(req.actor);
+  existing.qty = calc.qty;
+  existing.unitMode = calc.unitMode;
+  existing.unitLabel = calc.unitLabel;
+  existing.lineTotal = calc.lineTotal;
+  existing.slabLabel = calc.slabLabel;
+  persistStore();
+  res.json({ ok: true, item: existing });
+});
+app.post('/api/cart/remove', requireAnyPanelUser, (req, res) => {
+  const productId = req.body?.productId;
+  carts[req.actor.id] = (carts[req.actor.id] || []).filter((i) => i.productId !== productId);
+  persistStore();
+  res.json({ ok: true });
+});
+app.post('/api/cart/checkout', requireAnyPanelUser, (req, res) => {
+  const items = carts[req.actor.id] || [];
+  if (!items.length) return res.status(400).json({ ok: false, error: 'Cart empty' });
+  for (const item of items) {
+    const prod = products.find((p) => p.id === item.productId);
+    const check = prod && validateCustomerWarehouseStock(prod, req.actor, Number(item.qty || 0));
+    if (!prod || check?.error) return res.status(400).json({ ok: false, error: check?.error || 'Product not found' });
+  }
+  const totalAmount = items.reduce((s, i) => s + Number(i.lineTotal || 0), 0);
+  const dpObj = deliveryPartners.find((d) => d.id === req.actor.partnerId);
+  const resolvedOrderWhId = (dpObj && dpObj.warehouseId) ? dpObj.warehouseId : (req.actor.warehouseId || '');
+  const whObj = warehouses.find((w) => w.id === resolvedOrderWhId);
+  const ord = {
+    id: `ORD-${Date.now()}`,
+    customerId: req.actor.id,
+    customerName: req.actor.name,
+    warehouseId: resolvedOrderWhId,
+    warehouseName: whObj ? (whObj.firmName || whObj.name) : resolvedOrderWhId,
+    partnerId: req.actor.partnerId || '',
+    partnerName: dpObj ? (dpObj.firmName || dpObj.name) : (req.actor.partnerId || ''),
+    items,
+    totalAmount,
+    status: 'CONFIRMED'
+  };
+  for (const item of items) {
+    const prod = products.find((p) => p.id === item.productId);
+    if (prod) deductCustomerWarehouseStock(prod, resolvedOrderWhId, Number(item.qty || 0), item.purchaseEntryId);
+  }
+  orders.unshift(ord);
+  carts[req.actor.id] = [];
+  persistStore();
+  res.json({ ok: true, order: ord });
+});
+app.get('/api/orders', requireAnyPanelUser, (req, res) => res.json({ ok: true, orders }));
+
+app.get('/api/customers', requireAnyPanelUser, (req, res) => res.json({ ok: true, customers: users.filter((u) => u.role === 'customer').map(sanitizeUser) }));
+app.post('/api/customers', requireAnyPanelUser, (req, res) => {
+  const { name, mobile, altMobile, email, address, landmark, city, state: st, pincode, partnerId, warehouseId, customerCode, userId, password } = req.body || {};
+  if (!name || !mobile) return res.status(400).json({ ok: false, error: 'Name and mobile required' });
+  let resolvedWhId = String(warehouseId || '').trim();
+  let resolvedDpId = String(partnerId || '').trim();
+  // If a Delivery Partner adds a customer, force-link to that DP and that DP's connected warehouse
+  if (req.actor && String(req.actor.role || '').startsWith('delivery_partner')) {
+    if (req.actor.partnerId && req.actor.partnerId !== 'ALL') {
+      resolvedDpId = req.actor.partnerId;
+    }
+    const actorDp = deliveryPartners.find((d) => d.id === resolvedDpId);
+    if (actorDp && actorDp.warehouseId) {
+      resolvedWhId = actorDp.warehouseId;
+    } else if (req.actor.warehouseId && req.actor.warehouseId !== 'ALL') {
+      resolvedWhId = req.actor.warehouseId;
+    }
+  } else if (resolvedDpId) {
+    const dpObj = deliveryPartners.find((d) => d.id === resolvedDpId);
+    if (dpObj && dpObj.warehouseId) resolvedWhId = dpObj.warehouseId;
+  }
+  const c = {
+    id: `USR-CUST-${Date.now()}`,
+    customerCode: customerCode || `CUST-${Math.floor(1000 + Math.random() * 9000)}`,
+    name, mobile, altMobile: altMobile || '', email: String(email || '').trim(),
+    address: address || '', landmark: landmark || '', city: city || '', state: st || '', pincode: pincode || '',
+    partnerId: resolvedDpId, warehouseId: resolvedWhId,
+    userId: userId || `cust${Date.now()}`, password: password || 'Password@123', role: 'customer'
+  };
+  users.push(c);
+  persistStore();
+  res.status(201).json({ ok: true, customer: sanitizeUser(c) });
+});
+app.put('/api/customers/:id', requireAdmin, (req, res) => {
+  const c = users.find((u) => u.id === req.params.id && u.role === 'customer');
+  if (!c) return res.status(404).json({ ok: false, error: 'Customer not found' });
+  const { name, mobile, altMobile, address, landmark, city, state: st, pincode, partnerId, warehouseId, customerCode, userId } = req.body || {};
+  if (name !== undefined) c.name = name;
+  if (mobile !== undefined) c.mobile = mobile;
+  if (altMobile !== undefined) c.altMobile = altMobile;
+  if (address !== undefined) c.address = address;
+  if (landmark !== undefined) c.landmark = landmark;
+  if (city !== undefined) c.city = city;
+  if (st !== undefined) c.state = st;
+  if (pincode !== undefined) c.pincode = pincode;
+  if (partnerId !== undefined) {
+    c.partnerId = partnerId;
+    const dpObj = deliveryPartners.find((d) => d.id === partnerId);
+    if (dpObj && dpObj.warehouseId) c.warehouseId = dpObj.warehouseId;
+  }
+  if (warehouseId !== undefined) c.warehouseId = warehouseId;
+  if (customerCode !== undefined) c.customerCode = customerCode;
+  if (userId !== undefined) c.userId = userId;
+  persistStore();
+  res.json({ ok: true, customer: sanitizeUser(c) });
+});
+app.delete('/api/customers/:id', requireAdmin, (req, res) => { users = users.filter((u) => u.id !== req.params.id); persistStore(); res.json({ ok: true }); });
+
+app.post('/api/warehouses', requireAdmin, (req, res) => {
+  const { firmName, adminName, email, mobile, altMobile, address, landmark, city, state: st, pincode, id, userId, password } = req.body || {};
+  const manualId = String(id || '').trim();
+  if (!firmName) return res.status(400).json({ ok: false, error: 'Firm name required' });
+  if (!manualId) return res.status(400).json({ ok: false, error: 'Warehouse ID required' });
+  if (warehouses.some((w) => String(w.id).toLowerCase() === manualId.toLowerCase())) return res.status(409).json({ ok: false, error: 'Warehouse ID already exists' });
+  const wh = { id: manualId, firmName, name: firmName, adminName: adminName || '', email: email || '', mobile: mobile || '', altMobile: altMobile || '', address: address || '', landmark: landmark || '', city: city || '', state: st || '', pincode: pincode || '', userId: userId || `wh${Date.now()}`, active: true };
+  warehouses.push(wh);
+  if (userId) users.push({ id: `USR-${Date.now()}`, name: adminName || firmName, userId, email: email || '', mobile: mobile || '', password: password || 'Password@123', role: 'warehouse_admin', warehouseId: wh.id, partnerId: 'ALL' });
+  persistStore();
+  res.status(201).json({ ok: true, warehouse: wh, warehouses });
+});
+app.put('/api/warehouses/:id', requireAdmin, (req, res) => {
+  const wh = warehouses.find((w) => w.id === req.params.id);
+  if (!wh) return res.status(404).json({ ok: false, error: 'Warehouse not found' });
+  const { firmName, adminName, email, mobile, altMobile, address, landmark, city, state: st, pincode } = req.body || {};
+  if (firmName !== undefined) { wh.firmName = firmName; wh.name = firmName; }
+  if (adminName !== undefined) wh.adminName = adminName;
+  if (email !== undefined) wh.email = email;
+  if (mobile !== undefined) wh.mobile = mobile;
+  if (altMobile !== undefined) wh.altMobile = altMobile;
+  if (address !== undefined) wh.address = address;
+  if (landmark !== undefined) wh.landmark = landmark;
+  if (city !== undefined) wh.city = city;
+  if (st !== undefined) wh.state = st;
+  if (pincode !== undefined) wh.pincode = pincode;
+  products.forEach(normalizeProductWarehouses);
+  persistStore();
+  res.json({ ok: true, warehouse: wh, warehouses });
+});
+app.delete('/api/warehouses/:id', requireAdmin, (req, res) => {
+  warehouses = warehouses.filter((w) => w.id !== req.params.id);
+  persistStore();
+  res.json({ ok: true, warehouses });
+});
+
+app.post('/api/delivery-partners', requireAdmin, (req, res) => {
+  const { firmName, name, email, mobile, altMobile, address, landmark, city, state: st, pincode, id, userId, password } = req.body || {};
+  if (!firmName && !name) return res.status(400).json({ ok: false, error: 'Firm/Partner name required' });
+  const dp = { id: id || `DP-${Date.now()}`, firmName: firmName || name, name: name || firmName, email: email || '', mobile: mobile || '', altMobile: altMobile || '', address: address || '', landmark: landmark || '', city: city || '', state: st || '', pincode: pincode || '', warehouseId: '', userId: userId || `dp${Date.now()}`, active: true };
+  deliveryPartners.push(dp);
+  if (userId) users.push({ id: `USR-${Date.now()}`, name: name || firmName, userId, email: email || '', mobile: mobile || '', password: password || 'Password@123', role: 'delivery_partner', warehouseId: '', partnerId: dp.id });
+  persistStore();
+  res.status(201).json({ ok: true, deliveryPartner: dp, deliveryPartners });
+});
+app.put('/api/delivery-partners/:id', requireAdmin, (req, res) => {
+  const dp = deliveryPartners.find((d) => d.id === req.params.id);
+  if (!dp) return res.status(404).json({ ok: false, error: 'Delivery partner not found' });
+  const { firmName, name, email, mobile, altMobile, address, landmark, city, state: st, pincode } = req.body || {};
+  if (firmName !== undefined) dp.firmName = firmName;
+  if (name !== undefined) dp.name = name;
+  if (email !== undefined) dp.email = email;
+  if (mobile !== undefined) dp.mobile = mobile;
+  if (altMobile !== undefined) dp.altMobile = altMobile;
+  if (address !== undefined) dp.address = address;
+  if (landmark !== undefined) dp.landmark = landmark;
+  if (city !== undefined) dp.city = city;
+  if (st !== undefined) dp.state = st;
+  if (pincode !== undefined) dp.pincode = pincode;
+  persistStore();
+  res.json({ ok: true, deliveryPartner: dp, deliveryPartners });
+});
+app.post('/api/delivery-partners/:id/connect-warehouse', requireAdmin, (req, res) => {
+  const dp = deliveryPartners.find((d) => d.id === req.params.id);
+  if (!dp) return res.status(404).json({ ok: false, error: 'Delivery partner not found' });
+  const warehouseId = String(req.body?.warehouseId || '').trim();
+  const wh = warehouses.find((w) => w.id === warehouseId);
+  if (!wh) return res.status(404).json({ ok: false, error: 'Warehouse not found' });
+  dp.warehouseId = wh.id;
+  let updatedCustomersCount = 0;
+  users.forEach((u) => {
+    if (u.role === 'customer' && u.partnerId === dp.id) {
+      u.warehouseId = wh.id;
+      updatedCustomersCount += 1;
+    }
+  });
+  persistStore();
+  res.json({ ok: true, deliveryPartner: dp, deliveryPartners, customers: users.filter((u) => u.role === 'customer').map(sanitizeUser), updatedCustomersCount });
+});
+app.delete('/api/delivery-partners/:id', requireAdmin, (req, res) => {
+  deliveryPartners = deliveryPartners.filter((d) => d.id !== req.params.id);
+  persistStore();
+  res.json({ ok: true, deliveryPartners });
+});
+
+app.get('/api/returns', requireAnyPanelUser, (req, res) => res.json({ ok: true, returns: returnRequests }));
+app.post('/api/returns', requireAnyPanelUser, (req, res) => {
+  const r = { id: `RET-${Date.now()}`, ...req.body, status: 'PENDING', refundStatus: 'PENDING' };
+  returnRequests.unshift(r); persistStore(); res.status(201).json({ ok: true, returnRequest: r });
+});
+app.get('/api/warehouse-delivery-boys', requireAnyPanelUser, (req, res) => res.json({ ok: true, deliveryBoys: warehouseDeliveryBoys }));
+app.post('/api/warehouse-delivery-boys', requireAnyPanelUser, (req, res) => {
+  const b = { id: `WHDB-${Date.now()}`, ...req.body, status: 'AVAILABLE' };
+  warehouseDeliveryBoys.push(b); persistStore(); res.status(201).json({ ok: true, deliveryBoy: b });
+});
+
+app.get('/api/admin/credentials', requireAdmin, (req, res) => res.json({ ok: true, credentials: users }));
+app.put('/api/admin/credentials/:id', requireAdmin, (req, res) => {
+  const u = users.find((x) => x.id === req.params.id);
+  if (!u) return res.status(404).json({ ok: false, error: 'User not found' });
+  if (req.body?.userId !== undefined) u.userId = String(req.body.userId).trim();
+  if (req.body?.password) u.password = String(req.body.password);
+  persistStore();
+  res.json({ ok: true, user: sanitizeUser(u), credentials: users });
+});
+app.delete('/api/admin/credentials/:id', requireAdmin, (req, res) => {
+  const u = users.find((x) => x.id === req.params.id);
+  if (!u) return res.status(404).json({ ok: false, error: 'User not found' });
+  if (u.role === 'admin') return res.status(400).json({ ok: false, error: 'Cannot delete admin user' });
+  users = users.filter((x) => x.id !== req.params.id);
+  persistStore();
+  res.json({ ok: true, credentials: users });
+});
+app.get('/api/admin/backup', requireAdmin, (req, res) => res.json({ ok: true, backup: getFullStoreSnapshot() }));
+app.post('/api/admin/restore', requireAdmin, (req, res) => {
+  const b = req.body?.store && typeof req.body.store === 'object' ? req.body.store : (req.body || {});
+  writeStore(b);
+  res.json({ ok: true, store: getFullStoreSnapshot() });
+});
+app.get('/api/admin/recovery-snapshots', requireAdmin, (req, res) => res.json({ ok: true, snapshots: recoverySnapshots }));
+
+
+app.get('/api/backup', requireAdmin, (req, res) => {
+  const store = readStore();
+  return res.json({
+    ok: true,
+    exportedAt: new Date().toISOString(),
+    backupVersion: 2,
+    store
+  });
+});
+
+app.post('/api/backup/restore', requireAdmin, (req, res) => {
+  const incoming = req.body?.store && typeof req.body.store === 'object' ? req.body.store : req.body;
+  if (!incoming || typeof incoming !== 'object') {
+    return res.status(400).json({ ok: false, error: 'Invalid backup payload' });
+  }
+  const current = readStore();
+  const nextStore = {
+    users: Array.isArray(incoming.users) ? incoming.users : current.users,
+    loginCredentials: Array.isArray(incoming.loginCredentials) ? incoming.loginCredentials : (Array.isArray(incoming.users) ? incoming.users : current.loginCredentials),
+    warehouses: Array.isArray(incoming.warehouses) ? incoming.warehouses : current.warehouses,
+    deliveryPartners: Array.isArray(incoming.deliveryPartners) ? incoming.deliveryPartners : current.deliveryPartners,
+    customers: Array.isArray(incoming.customers) ? incoming.customers : current.customers,
+    headings: Array.isArray(incoming.headings) ? incoming.headings : current.headings,
+    headCategories: Array.isArray(incoming.headCategories) ? incoming.headCategories : current.headCategories,
+    categories: Array.isArray(incoming.categories) ? incoming.categories : current.categories,
+    globalStepsPool: Array.isArray(incoming.globalStepsPool) ? incoming.globalStepsPool : current.globalStepsPool,
+    products: Array.isArray(incoming.products) ? incoming.products : current.products,
+    transfers: Array.isArray(incoming.transfers) ? incoming.transfers : current.transfers,
+    orders: Array.isArray(incoming.orders) ? incoming.orders : current.orders,
+    carts: incoming.carts && typeof incoming.carts === 'object' ? incoming.carts : current.carts,
+    returns: Array.isArray(incoming.returns) ? incoming.returns : current.returns,
+    refunds: Array.isArray(incoming.refunds) ? incoming.refunds : current.refunds,
+    warehouseDeliveryBoys: Array.isArray(incoming.warehouseDeliveryBoys) ? incoming.warehouseDeliveryBoys : current.warehouseDeliveryBoys,
+    snapshots: Array.isArray(incoming.snapshots) ? incoming.snapshots : current.snapshots,
+    counters: incoming.counters && typeof incoming.counters === 'object' ? incoming.counters : current.counters
+  };
+  writeStore(nextStore);
+  return res.json({ ok: true, restoredAt: new Date().toISOString(), store: nextStore });
+});
+
+
+// ==================== OMNICART EXTENSIONS (ZERO DELETION) ====================
+let payments = []; // { id, orderId, customerId, customerName, method, receivingAccount, amount, status, referenceId, warehouseId, partnerId, createdAt }
+let expenses = []; // { id, scope: 'warehouse'|'partner', targetId, title, amount, createdAt }
+
+const PAYMENT_METHODS = [
+  'UPI',
+  'Net Banking',
+  'Credit Card',
+  'Debit Card',
+  'Wallet',
+  'EMI',
+  'Pay Later',
+  'COD'
+];
+
+const CUSTODY_STAGES = [
+  { key: 'WAREHOUSE', label: 'Warehouse' },
+  { key: 'WAREHOUSE_DELIVERY_BOY', label: 'Warehouse Delivery Boy' },
+  { key: 'DELIVERY_PARTNER', label: 'Delivery Partner' },
+  { key: 'DELIVERY_PARTNER_DELIVERY_BOY', label: 'Delivery Partner Delivery Boy' },
+  { key: 'DELIVERED', label: 'Delivered' }
+];
+
+function actorCanViewOrder(actor, ord) {
+  if (!actor || !ord) return false;
+  const r = String(actor.role || '');
+  if (['admin', 'admin_manager', 'admin_staff', 'delivery_boys_admin'].includes(r)) return true;
+  if (r === 'customer') return ord.customerId === actor.id;
+  if (['warehouse_admin', 'warehouse_manager', 'warehouse_staff', 'delivery_boys_warehouse'].includes(r)) {
+    return !actor.warehouseId || actor.warehouseId === 'ALL' || ord.warehouseId === actor.warehouseId;
+  }
+  if (['delivery_partner', 'delivery_partner_manager', 'delivery_partner_staff', 'delivery_partner_boys'].includes(r)) {
+    return !actor.partnerId || actor.partnerId === 'ALL' || ord.partnerId === actor.partnerId;
+  }
+  return false;
+}
+
+function computeOrderCogs(ord) {
+  return (ord.items || []).reduce((sum, item) => {
+    const prod = products.find((p) => p.id === item.productId);
+    const unitCost = Number(prod?.purchaseEntries?.[0]?.purchasePrice || 0);
+    const qty = Number(item.qty || 1);
+    const cost = prod?.unitMode === 'weight' ? (qty / 1000) * unitCost : qty * unitCost;
+    return sum + Math.round(cost * 100) / 100;
+  }, 0);
+}
+
+function buildOrderBill(ord) {
+  const cust = users.find((u) => u.id === ord.customerId) || {};
+  const pay = payments.find((p) => p.orderId === ord.id) || null;
+  const items = (ord.items || []).map((i) => {
+    const prod = products.find((p) => p.id === i.productId) || {};
+    const qty = Number(i.qty || 1);
+    const unitPrice = qty > 0 ? Math.round((Number(i.lineTotal || 0) / qty) * 100) / 100 : Number(i.lineTotal || 0);
+    return {
+      productId: i.productId,
+      code: prod.code || '-',
+      name: i.name || prod.name || '-',
+      size: prod.size || '',
+      unitLabel: i.unitLabel || `${qty}`,
+      qty,
+      unitPrice,
+      lineTotal: Number(i.lineTotal || 0)
+    };
+  });
+  const subtotal = items.reduce((s, x) => s + x.lineTotal, 0);
+  const deliveryCharge = Number(ord.deliveryCharge || 0);
+  const taxAmount = Number(ord.taxAmount || 0);
+  const grandTotal = subtotal + deliveryCharge + taxAmount;
+  return {
+    invoiceNo: ord.invoiceNo || `INV-${ord.id}`,
+    orderId: ord.id,
+    createdAt: ord.createdAt || new Date().toISOString(),
+    customer: {
+      id: ord.customerId,
+      code: cust.customerCode || ord.customerId,
+      name: ord.customerName || cust.name || '-',
+      mobile: cust.mobile || '-',
+      altMobile: cust.altMobile || '',
+      email: cust.email || '',
+      address: [cust.address, cust.landmark, cust.city, cust.state, cust.pincode].filter(Boolean).join(', ') || '-'
+    },
+    warehouse: { id: ord.warehouseId || '', name: ord.warehouseName || ord.warehouseId || '-' },
+    deliveryPartner: { id: ord.partnerId || '', name: ord.partnerName || ord.partnerId || '-' },
+    items,
+    subtotal,
+    deliveryCharge,
+    taxAmount,
+    grandTotal,
+    payment: pay
+      ? {
+          id: pay.id,
+          method: pay.method,
+          receivingAccount: pay.receivingAccount,
+          referenceId: pay.referenceId,
+          status: pay.status,
+          amount: pay.amount,
+          paidAt: pay.createdAt
+        }
+      : {
+          method: ord.paymentMethod || 'PENDING',
+          receivingAccount: ord.receivingAccount || '-',
+          referenceId: ord.paymentRef || '-',
+          status: ord.paymentStatus || 'PENDING',
+          amount: grandTotal
+        },
+    custodyStage: ord.custodyStage || 'WAREHOUSE',
+    custodyHistory: ord.custodyHistory || []
+  };
+}
+
+app.post('/api/cart/checkout-with-payment', requireAnyPanelUser, (req, res) => {
+  const items = carts[req.actor.id] || [];
+  if (!items.length) return res.status(400).json({ ok: false, error: 'Cart empty' });
+  for (const item of items) {
+    const prod = products.find((p) => p.id === item.productId);
+    const check = prod && validateCustomerWarehouseStock(prod, req.actor, Number(item.qty || 0));
+    if (!prod || check?.error) return res.status(400).json({ ok: false, error: check?.error || 'Product not found' });
+  }
+
+  const paymentMethod = String(req.body?.paymentMethod || 'UPI').trim();
+  const receivingAccount = String(req.body?.receivingAccount || 'OmniCart Main Bank A/C').trim();
+  const deliveryCharge = Number(req.body?.deliveryCharge || 0);
+  const taxAmount = Number(req.body?.taxAmount || 0);
+  const referenceId = String(req.body?.referenceId || `TXN-${Date.now()}`).trim();
+  const paymentStatus = paymentMethod === 'COD' ? 'PENDING' : 'PAID';
+
+  const subtotal = items.reduce((s, i) => s + Number(i.lineTotal || 0), 0);
+  const totalAmount = subtotal + deliveryCharge + taxAmount;
+  const dpObj = deliveryPartners.find((d) => d.id === req.actor.partnerId);
+  const resolvedOrderWhId = (dpObj && dpObj.warehouseId) ? dpObj.warehouseId : (req.actor.warehouseId || '');
+  const whObj = warehouses.find((w) => w.id === resolvedOrderWhId);
+
+  const now = new Date().toISOString();
+  const ordId = `ORD-${Date.now()}`;
+  const ord = {
+    id: ordId,
+    invoiceNo: `INV-${ordId}`,
+    customerId: req.actor.id,
+    customerName: req.actor.name,
+    warehouseId: resolvedOrderWhId,
+    warehouseName: whObj ? (whObj.firmName || whObj.name) : resolvedOrderWhId,
+    partnerId: req.actor.partnerId || '',
+    partnerName: dpObj ? (dpObj.firmName || dpObj.name) : (req.actor.partnerId || ''),
+    items: items.map((i) => ({ ...i })),
+    subtotal,
+    deliveryCharge,
+    taxAmount,
+    totalAmount,
+    status: 'CONFIRMED',
+    paymentMethod,
+    paymentStatus,
+    receivingAccount,
+    paymentRef: referenceId,
+    custodyStage: 'WAREHOUSE',
+    custodyHolder: whObj ? (whObj.firmName || whObj.name) : resolvedOrderWhId,
+    custodyHistory: [
+      { stage: 'WAREHOUSE', label: 'Warehouse', holder: whObj ? (whObj.firmName || whObj.name) : resolvedOrderWhId, updatedBy: req.actor.name, note: 'Order placed & assigned to warehouse', at: now }
+    ],
+    createdAt: now
+  };
+  ord.cogs = computeOrderCogs(ord);
+
+  const pay = {
+    id: `PAY-${Date.now()}`,
+    orderId: ord.id,
+    customerId: req.actor.id,
+    customerName: req.actor.name,
+    method: paymentMethod,
+    receivingAccount,
+    amount: totalAmount,
+    status: paymentStatus,
+    referenceId,
+    warehouseId: resolvedOrderWhId,
+    partnerId: req.actor.partnerId || '',
+    createdAt: now
+  };
+
+  for (const item of items) {
+    const prod = products.find((p) => p.id === item.productId);
+    if (prod) deductCustomerWarehouseStock(prod, resolvedOrderWhId, Number(item.qty || 0), item.purchaseEntryId);
+  }
+  orders.unshift(ord);
+  payments.unshift(pay);
+  carts[req.actor.id] = [];
+  persistStore();
+  res.json({ ok: true, order: ord, payment: pay, bill: buildOrderBill(ord) });
+});
+
+app.get('/api/orders/scoped', requireAnyPanelUser, (req, res) => {
+  const list = orders
+    .filter((o) => actorCanViewOrder(req.actor, o))
+    .map((o) => {
+      const pay = payments.find((p) => p.orderId === o.id);
+      return {
+        ...o,
+        paymentStatus: o.paymentStatus || pay?.status || 'PENDING',
+        paymentMethod: o.paymentMethod || pay?.method || 'COD',
+        receivingAccount: o.receivingAccount || pay?.receivingAccount || '-',
+        custodyStage: o.custodyStage || 'WAREHOUSE',
+        custodyHolder: o.custodyHolder || o.warehouseName || o.warehouseId || '-',
+        custodyHistory: o.custodyHistory || []
+      };
+    });
+  res.json({ ok: true, orders: list, custodyStages: CUSTODY_STAGES, paymentMethods: PAYMENT_METHODS });
+});
+
+app.get('/api/orders/:id/bill', requireAnyPanelUser, (req, res) => {
+  const ord = orders.find((o) => o.id === req.params.id);
+  if (!ord) return res.status(404).json({ ok: false, error: 'Order not found' });
+  if (!actorCanViewOrder(req.actor, ord)) return res.status(403).json({ ok: false, error: 'Access denied' });
+  res.json({ ok: true, bill: buildOrderBill(ord) });
+});
+
+app.post('/api/orders/:id/custody', requireAnyPanelUser, (req, res) => {
+  const ord = orders.find((o) => o.id === req.params.id);
+  if (!ord) return res.status(404).json({ ok: false, error: 'Order not found' });
+  if (!actorCanViewOrder(req.actor, ord)) return res.status(403).json({ ok: false, error: 'Access denied' });
+  if (req.actor.role === 'customer') return res.status(403).json({ ok: false, error: 'Customer cannot update custody' });
+
+  const stageKey = String(req.body?.stage || 'WAREHOUSE').toUpperCase();
+  const stageObj = CUSTODY_STAGES.find((s) => s.key === stageKey);
+  if (!stageObj) return res.status(400).json({ ok: false, error: 'Invalid custody stage' });
+
+  const holder = String(req.body?.holder || stageObj.label).trim();
+  const note = String(req.body?.note || '').trim();
+  const now = new Date().toISOString();
+
+  ord.custodyStage = stageObj.key;
+  ord.custodyHolder = holder;
+  ord.status = stageObj.key === 'DELIVERED' ? 'DELIVERED' : stageObj.key;
+  ord.custodyHistory = Array.isArray(ord.custodyHistory) ? ord.custodyHistory : [];
+  ord.custodyHistory.unshift({
+    stage: stageObj.key,
+    label: stageObj.label,
+    holder,
+    updatedBy: req.actor.name,
+    role: req.actor.role,
+    note,
+    at: now
+  });
+
+  persistStore();
+  res.json({ ok: true, order: ord });
+});
+
+app.get('/api/payments/ledger', requireAnyPanelUser, (req, res) => {
+  const visibleOrderIds = new Set(orders.filter((o) => actorCanViewOrder(req.actor, o)).map((o) => o.id));
+  const list = payments.filter((p) => {
+    if (['admin', 'admin_manager', 'admin_staff'].includes(req.actor.role)) return true;
+    return p.customerId === req.actor.id || visibleOrderIds.has(p.orderId);
+  });
+
+  const accountSummaryMap = new Map();
+  list.forEach((p) => {
+    const acc = p.receivingAccount || 'Unspecified Account';
+    if (!accountSummaryMap.has(acc)) accountSummaryMap.set(acc, { account: acc, totalAmount: 0, paidCount: 0, pendingAmount: 0 });
+    const row = accountSummaryMap.get(acc);
+    if (p.status === 'PAID') {
+      row.totalAmount += Number(p.amount || 0);
+      row.paidCount += 1;
+    } else {
+      row.pendingAmount += Number(p.amount || 0);
+    }
+  });
+
+  res.json({
+    ok: true,
+    payments: list,
+    accountSummary: Array.from(accountSummaryMap.values()),
+    paymentMethods: PAYMENT_METHODS
+  });
+});
+
+app.post('/api/payments/:id/mark-paid', requireAnyPanelUser, (req, res) => {
+  const pay = payments.find((p) => p.id === req.params.id);
+  if (!pay) return res.status(404).json({ ok: false, error: 'Payment not found' });
+  pay.status = 'PAID';
+  if (req.body?.receivingAccount) pay.receivingAccount = String(req.body.receivingAccount).trim();
+  const ord = orders.find((o) => o.id === pay.orderId);
+  if (ord) {
+    ord.paymentStatus = 'PAID';
+    ord.receivingAccount = pay.receivingAccount;
+  }
+  persistStore();
+  res.json({ ok: true, payment: pay });
+});
+
+app.get('/api/stock/warehouse/:warehouseId', requireAnyPanelUser, (req, res) => {
+  const whId = req.params.warehouseId;
+  const wh = warehouses.find((w) => w.id === whId);
+  if (!wh) return res.status(404).json({ ok: false, error: 'Warehouse not found' });
+
+  const list = products.map(normalizeProductWarehouses).filter((p) => productMatchesWarehouse(p, whId));
+  const outOfStock = list.filter((p) => Number(p.totalStock || 0) <= 0);
+  const lowStock = list.filter((p) => Number(p.totalStock || 0) > 0 && Number(p.totalStock || 0) <= Number(p.lowStockThreshold || 0));
+  const inStock = list.filter((p) => Number(p.totalStock || 0) > Number(p.lowStockThreshold || 0));
+
+  res.json({ ok: true, warehouse: wh, total: list.length, outOfStock, lowStock, inStock, products: list });
+});
+
+app.post('/api/pnl/expenses', requireAdmin, (req, res) => {
+  const { scope, targetId, title, amount } = req.body || {};
+  if (!['warehouse', 'partner'].includes(scope) || !targetId || !title) {
+    return res.status(400).json({ ok: false, error: 'scope, targetId and title required' });
+  }
+  const exp = { id: `EXP-${Date.now()}`, scope, targetId, title: String(title).trim(), amount: Number(amount || 0), createdAt: new Date().toISOString() };
+  expenses.unshift(exp);
+  persistStore();
+  res.status(201).json({ ok: true, expense: exp });
+});
+
+app.get('/api/pnl/warehouse/:warehouseId', requireAnyPanelUser, (req, res) => {
+  const whId = req.params.warehouseId;
+  const wh = warehouses.find((w) => w.id === whId);
+  if (!wh) return res.status(404).json({ ok: false, error: 'Warehouse not found' });
+
+  const whOrders = orders.filter((o) => o.warehouseId === whId);
+  const revenue = whOrders.reduce((s, o) => s + Number(o.totalAmount || 0), 0);
+  const cogs = whOrders.reduce((s, o) => s + (o.cogs !== undefined ? Number(o.cogs) : computeOrderCogs(o)), 0);
+  const whExpenses = expenses.filter((e) => e.scope === 'warehouse' && e.targetId === whId);
+  const totalExpenses = whExpenses.reduce((s, e) => s + Number(e.amount || 0), 0);
+  const netProfit = Math.round((revenue - cogs - totalExpenses) * 100) / 100;
+
+  res.json({
+    ok: true,
+    warehouse: wh,
+    ordersCount: whOrders.length,
+    revenue,
+    cogs,
+    expenses: whExpenses,
+    totalExpenses,
+    netProfit,
+    status: netProfit >= 0 ? 'PROFIT' : 'LOSS',
+    orders: whOrders
+  });
+});
+
+app.get('/api/pnl/partner/:partnerId', requireAnyPanelUser, (req, res) => {
+  const dpId = req.params.partnerId;
+  const dp = deliveryPartners.find((d) => d.id === dpId);
+  if (!dp) return res.status(404).json({ ok: false, error: 'Delivery partner not found' });
+
+  const dpOrders = orders.filter((o) => o.partnerId === dpId);
+  const revenue = dpOrders.reduce((s, o) => s + Number(o.totalAmount || 0), 0);
+  const cogs = dpOrders.reduce((s, o) => s + (o.cogs !== undefined ? Number(o.cogs) : computeOrderCogs(o)), 0);
+  const dpExpenses = expenses.filter((e) => e.scope === 'partner' && e.targetId === dpId);
+  const totalExpenses = dpExpenses.reduce((s, e) => s + Number(e.amount || 0), 0);
+  const netProfit = Math.round((revenue - cogs - totalExpenses) * 100) / 100;
+
+  res.json({
+    ok: true,
+    partner: dp,
+    ordersCount: dpOrders.length,
+    revenue,
+    cogs,
+    expenses: dpExpenses,
+    totalExpenses,
+    netProfit,
+    status: netProfit >= 0 ? 'PROFIT' : 'LOSS',
+    orders: dpOrders
+  });
+});
+// ==================== END OMNICART EXTENSIONS ====================
+
+app.listen(PORT, () => console.log(`OmniCart running on http://localhost:${PORT}`));
